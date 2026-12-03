@@ -4,6 +4,14 @@
   use App\Enums\Production\ProductAssemblyStatus;
   $quantity = fn ($value) => rtrim(rtrim(number_format((float) $value, 6, '.', ''), '0'), '.') ?: '0';
   $completed = $batch->status === ProductAssemblyStatus::Completed;
+  $inheritedExpenses = [];
+  foreach ($costPreview['lines'] as $lineId => $cost) {
+      $breakdown = $cost['inherited_cost_breakdown'];
+      $expenseRows = collect($breakdown['rows'] ?? [])->where('kind', 'PRODUCTION_COST');
+      if ($expenseRows->isNotEmpty()) {
+          $inheritedExpenses[$lineId] = ['part_batch_no' => $breakdown['part_batch_no'], 'rows' => $expenseRows];
+      }
+  }
 @endphp
 
 @section('meta')<title>{{ $batch->batch_no }}</title>@endsection
@@ -31,7 +39,15 @@
         <iconify-icon icon="mdi:arrow-left"></iconify-icon>
         <span>Back</span>
       </a>
-      @if (! $completed)
+      @if ($completed)
+        <a
+          href="{{ route('production.product-assemblies.show', ['productAssembly' => $batch->id, 'cost_sheet' => 1]) }}"
+          class="btn btn-outline-primary btn-sm app-action-button"
+        >
+          <iconify-icon icon="mdi:file-chart-outline"></iconify-icon>
+          <span>View Cost &amp; Pricing Sheet</span>
+        </a>
+      @else
         @perm('production.product-assemblies.edit', 'edit')
           <a
             href="{{ route('production.product-assemblies.edit', $batch) }}"
@@ -170,6 +186,50 @@
     </table></div></div>
   </div>
 
+  @if ($inheritedExpenses !== [])
+    <div class="card mb-24">
+      <div class="card-header">
+        <h5 class="card-title mb-0">Inherited Part Production Expenses</h5>
+        <small class="text-muted">Read-only expenses already included in Component Cost.</small>
+      </div>
+      <div class="card-body table-responsive">
+        <table class="table bordered-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Part / Source Batch</th>
+              <th>Expense Category</th>
+              <th class="text-end">Rate / Part Base Unit</th>
+              <th class="text-end">Part Qty Used</th>
+              <th class="text-end">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach ($batch->consumptions as $line)
+              @php $expenses = $inheritedExpenses[$line->id] ?? null; @endphp
+              @foreach ($expenses['rows'] ?? [] as $row)
+                <tr>
+                  <td>
+                    <strong>{{ $line->part?->name }}</strong>
+                    <small class="d-block text-muted">{{ $expenses['part_batch_no'] }}</small>
+                  </td>
+                  <td>
+                    {{ $row['label'] }}
+                    @if (filled($row['note'] ?? null))
+                      <small class="d-block text-muted">{{ $row['note'] }}</small>
+                    @endif
+                  </td>
+                  <td class="text-end">{{ $row['unit_rate'] }}</td>
+                  <td class="text-end">{{ $quantity($line->base_quantity) }} {{ $line->part?->baseUnit?->code }}</td>
+                  <td class="text-end fw-semibold">{{ $row['amount'] }}</td>
+                </tr>
+              @endforeach
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+    </div>
+  @endif
+
   <div class="row g-3">
     <div class="col-lg-7">
       <div class="card h-100">
@@ -177,11 +237,14 @@
           <h5 class="card-title mb-0">Recorded Assembly Costs</h5>
           <small class="text-muted">Report-only; no Finance transaction.</small>
         </div>
-        <div class="card-body">
+        <div class="card-body table-responsive">
           <table class="table bordered-table mb-0">
             <thead>
               <tr>
                 <th>Category</th>
+                <th>Cost Basis</th>
+                <th class="text-end">Unit Rate</th>
+                <th class="text-end">Quantity</th>
                 <th>Note</th>
                 <th class="text-end">Amount</th>
               </tr>
@@ -189,13 +252,16 @@
             <tbody>
               @forelse ($batch->expenses as $expense)
                 <tr>
-                  <td>{{ $expense->category?->name }}</td>
+                  <td>{{ $expense->category_name ?? $expense->category?->name }}</td>
+                  <td>{{ $expense->allocation_basis === 'PER_UNIT' ? 'Per Output Unit' : 'Batch Total' }}</td>
+                  <td class="text-end">{{ $expense->unit_rate === null ? '—' : $quantity($expense->unit_rate) }}</td>
+                  <td class="text-end">{{ $expense->cost_quantity === null ? '—' : $quantity($expense->cost_quantity) }}</td>
                   <td>{{ $expense->note ?: '—' }}</td>
-                  <td class="text-end">{{ number_format((float) $expense->amount, 2) }}</td>
+                  <td class="text-end">{{ $expense->amount }}</td>
                 </tr>
               @empty
                 <tr>
-                  <td colspan="3" class="text-center text-muted">No assembly cost recorded.</td>
+                  <td colspan="6" class="text-center text-muted">No assembly cost recorded.</td>
                 </tr>
               @endforelse
             </tbody>
@@ -214,11 +280,11 @@
             <strong>{{ number_format((float) $costPreview['component_cost'], 2) }}</strong>
           </div>
           <div class="d-flex justify-content-between py-2 border-bottom">
-            <span>Recorded Other Cost</span>
+            <span>Recorded Assembly Costs</span>
             <strong>{{ number_format((float) $costPreview['expense_cost'], 2) }}</strong>
           </div>
           <div class="d-flex justify-content-between py-3">
-            <span class="fw-semibold">Estimated Batch Cost</span>
+            <span class="fw-semibold">{{ $completed ? 'Batch Cost' : 'Estimated Batch Cost' }}</span>
             <strong class="text-primary-600 text-lg">
               {{ number_format((float) $costPreview['total_cost'], 2) }}
             </strong>

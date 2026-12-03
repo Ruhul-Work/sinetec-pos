@@ -2,6 +2,7 @@
 
 namespace App\Models\Production;
 
+use App\Enums\Production\CostSheetGroup;
 use App\Models\backend\Account;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +14,7 @@ class ProductionExpenseCategory extends Model
         'code',
         'name',
         'expense_account_id',
+        'cost_sheet_group',
         'is_active',
     ];
 
@@ -20,7 +22,13 @@ class ProductionExpenseCategory extends Model
     {
         return [
             'is_active' => 'boolean',
+            'cost_sheet_group' => CostSheetGroup::class,
         ];
+    }
+
+    public function costSheetGroup(): CostSheetGroup
+    {
+        return $this->cost_sheet_group ?? CostSheetGroup::defaultForExpense($this->code, $this->name);
     }
 
     public function expenseAccount(): BelongsTo

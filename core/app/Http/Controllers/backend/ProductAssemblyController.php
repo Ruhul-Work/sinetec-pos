@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Production\ProductAssemblyBatch;
 use App\Models\Production\ProductBom;
 use App\Models\Production\ProductionExpenseCategory;
+use App\Services\Production\AssemblyCostSheetService;
 use App\Services\Production\ProductAssemblyService;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
@@ -155,9 +156,18 @@ class ProductAssemblyController extends Controller
             ->with('success', 'Assembly Draft created. No stock was changed.');
     }
 
-    public function show(int $productAssembly): View
+    public function show(Request $request, int $productAssembly, AssemblyCostSheetService $costSheets): View
     {
         $batch = $this->record($productAssembly);
+
+        if ($request->boolean('cost_sheet')) {
+            abort_unless($batch->status === ProductAssemblyStatus::Completed, 404);
+
+            return view('backend.modules.product_assembly.cost_sheet', [
+                'batch' => $batch,
+                'sheet' => $costSheets->build($batch),
+            ]);
+        }
 
         return view('backend.modules.product_assembly.show', [
             'batch' => $batch,
@@ -318,7 +328,10 @@ class ProductAssemblyController extends Controller
             'consumptions.*.quantity' => ['required', 'numeric', 'gt:0'],
             'expenses' => ['nullable', 'array'],
             'expenses.*.production_expense_category_id' => ['nullable', 'integer'],
+            'expenses.*.allocation_basis' => ['nullable', Rule::in(['BATCH', 'PER_UNIT'])],
             'expenses.*.amount' => ['nullable', 'numeric', 'gt:0'],
+            'expenses.*.unit_rate' => ['nullable', 'numeric', 'gt:0', 'decimal:0,6'],
+            'expenses.*.cost_quantity' => ['nullable', 'numeric', 'gt:0', 'decimal:0,6'],
             'expenses.*.note' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -339,6 +352,8 @@ class ProductAssemblyController extends Controller
                 $data['expenses'] ?? [],
                 fn (array $row): bool => filled($row['production_expense_category_id'] ?? null)
                     || filled($row['amount'] ?? null)
+                    || filled($row['unit_rate'] ?? null)
+                    || filled($row['cost_quantity'] ?? null)
                     || filled($row['note'] ?? null),
             )),
         ];

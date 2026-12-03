@@ -2033,6 +2033,105 @@ html[data-theme="dark"] .po-summary-total {
   background: #fef2f2;
 }
 
+/* POS variant picker */
+.pos-variant-modal {
+  border: 1px solid var(--neutral-200);
+  border-radius: 1rem;
+  background: var(--white);
+  color: var(--text-primary-light);
+}
+
+.pos-variant-modal .modal-header {
+  align-items: flex-start;
+  padding: 1rem 1.25rem;
+}
+
+.pos-variant-modal .modal-body {
+  padding: 1rem 1.25rem;
+}
+
+.pos-variant-options {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.pos-variant-option {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--neutral-200);
+  border-radius: 0.75rem;
+  background: var(--white);
+  color: inherit;
+  text-align: start;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.pos-variant-option:not(:disabled):hover,
+.pos-variant-option:focus-visible {
+  border-color: var(--primary-500);
+  background: var(--neutral-50);
+}
+
+.pos-variant-option:focus-visible {
+  outline: 2px solid var(--primary-500);
+  outline-offset: 2px;
+}
+
+.pos-variant-option:disabled {
+  cursor: not-allowed;
+  background: var(--neutral-50);
+}
+
+.pos-variant-thumbnail {
+  flex: 0 0 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: var(--neutral-100);
+}
+
+.pos-variant-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pos-variant-details,
+.pos-variant-stats {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pos-variant-details {
+  flex: 1 1 auto;
+}
+
+.pos-variant-details strong,
+.pos-variant-stats strong {
+  font-size: 0.875rem;
+}
+
+.pos-variant-stats {
+  flex: 0 0 auto;
+  max-width: 46%;
+  justify-items: end;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-variant-stats .pos-stock-badge {
+  max-width: 100%;
+  font-size: 0.6875rem;
+  white-space: normal;
+}
+
 .pos-cart-line {
   padding: 0.42rem 0.5rem;
   border: 1px solid #e2e8f0;
@@ -2373,10 +2472,11 @@ html[data-theme="dark"] .pos-cart-line__name {
   font-size: 0.56rem;
 }
 
-.pos-catalog-card .po-catalog-card__content strong {
+.pos-catalog-card .pos-catalog-card__name {
   width: 100%;
   color: #1e293b;
   font-size: 0.75rem;
+  font-weight: 700;
   line-height: 1.35;
 }
 
@@ -2858,7 +2958,7 @@ html[data-theme="dark"] .pos-checkout-change-card strong {
 html[data-theme="dark"] .pos-gallery-welcome > span,
 html[data-theme="dark"] .pos-gallery-welcome > strong,
 html[data-theme="dark"] .pos-product-price,
-html[data-theme="dark"] .pos-catalog-card .po-catalog-card__content strong {
+html[data-theme="dark"] .pos-catalog-card .pos-catalog-card__name {
   color: #e2e8f0;
 }
 
@@ -3781,4 +3881,170 @@ html[data-theme="dark"] .gradient-deep-returns {
 
 .dashboard-recent-transactions tr {
     height: 46px;
+}
+
+/* Printable Final Assembly cost and pricing sheet */
+.assembly-cost-sheet {
+    margin: 0;
+    background: #f3f6fa;
+    color: #172337;
+    font: 14px/1.5 Arial, sans-serif;
+}
+
+.assembly-cost-sheet main {
+    max-width: 1040px;
+    margin: 1.5rem auto;
+    padding: 1.5rem;
+    background: #fff;
+    border-radius: 12px;
+}
+
+.cost-sheet-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+}
+
+.cost-sheet-actions a,
+.cost-sheet-actions button {
+    padding: 0.4rem 0.8rem;
+    border: 1px solid #28616c;
+    border-radius: 6px;
+    background: #fff;
+    color: #20545d;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.cost-sheet-actions button {
+    background: #28616c;
+    color: #fff;
+}
+
+.cost-sheet-header h1 {
+    margin: 0;
+    font-size: 1.5rem;
+}
+
+.cost-sheet-header h2,
+.cost-sheet-summary h2 {
+    margin: 0.35rem 0;
+    font-size: 1.1rem;
+}
+
+.cost-sheet-header dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 0.65rem 1rem;
+}
+
+.cost-sheet-header dt,
+.cost-sheet-summary dt {
+    color: #495970;
+}
+
+.cost-sheet-header dd,
+.cost-sheet-summary dd {
+    margin: 0;
+    font-weight: 700;
+}
+
+.cost-sheet-table-wrap {
+    overflow-x: auto;
+}
+
+.cost-sheet-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.cost-sheet-table caption {
+    padding: 0.5rem 0;
+    text-align: left;
+    font-weight: 700;
+}
+
+.cost-sheet-table th,
+.cost-sheet-table td {
+    padding: 0.4rem 0.55rem;
+    border: 1px solid #d6e0ea;
+    text-align: left;
+}
+
+.cost-sheet-table thead,
+.cost-sheet-subtotal {
+    background: #f3f6fa;
+}
+
+.cost-sheet-section {
+    background: #e2f1f2;
+}
+
+.cost-sheet-table small {
+    display: block;
+    color: #495970;
+}
+
+.cost-sheet-table .cost-sheet-number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.cost-sheet-summary {
+    box-sizing: border-box;
+    width: min(100%, 36rem);
+    margin: 1rem 0 0 auto;
+    padding: 0.75rem 1rem;
+    border: 1px solid #d6e0ea;
+    border-radius: 8px;
+}
+
+.cost-sheet-summary dl {
+    margin: 0.65rem 0;
+}
+
+.cost-sheet-summary dl > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+    padding: 0.35rem 0;
+    border-bottom: 1px solid #e7edf3;
+}
+
+.cost-sheet-summary dd {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.cost-sheet-summary p {
+    margin: 0.4rem 0;
+    color: #495970;
+}
+
+@media print {
+    .assembly-cost-sheet {
+        background: #fff;
+        font-size: 10pt;
+    }
+
+    .assembly-cost-sheet main {
+        margin: 0;
+        padding: 0;
+    }
+
+    .cost-sheet-actions {
+        display: none;
+    }
+
+    .cost-sheet-table-wrap {
+        overflow: visible;
+    }
+
+    .cost-sheet-table tr,
+    .cost-sheet-summary {
+        break-inside: avoid;
+    }
 }

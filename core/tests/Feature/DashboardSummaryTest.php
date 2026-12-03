@@ -99,7 +99,7 @@ class DashboardSummaryTest extends TestCase
             ->get(route('backend.dashboard'))
             ->assertOk()
             ->assertSeeInOrder(['sidebar-menu-group-title">Inventory', '<span>Purchasing</span>'], false)
-            ->assertSee('Final Product Assembly')
+            ->assertSee('href="'.route('production.product-assemblies.index').'"', false)
             ->assertDontSee('<span>Stock Operations</span>', false)
             ->assertDontSee('class="btn pos-top-btn"', false)
             ->assertViewHas('dashboardSummary', $mainTotals)

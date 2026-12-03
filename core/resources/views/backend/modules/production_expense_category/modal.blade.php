@@ -46,7 +46,18 @@
         <div class="invalid-feedback d-block name-error" style="display: none"></div>
       </div>
 
-      <div class="col-12">
+      <div class="col-md-7">
+        <label class="form-label text-sm" for="productionCostSheetGroup">Cost Sheet Section</label>
+        <select id="productionCostSheetGroup" name="cost_sheet_group" class="form-select form-select-sm">
+          <option value="">Automatic</option>
+          @foreach (\App\Enums\Production\CostSheetGroup::cases() as $group)
+            <option value="{{ $group->value }}" @selected($category->cost_sheet_group === $group)>{{ $group->label() }}</option>
+          @endforeach
+        </select>
+        <div class="invalid-feedback d-block cost_sheet_group-error" style="display: none"></div>
+      </div>
+
+      <div class="col-md-5 d-flex align-items-end pb-2">
         <div class="form-switch switch-success d-flex align-items-center gap-3">
           <input type="hidden" name="is_active" value="0">
           <input

@@ -13,12 +13,20 @@ class ProductAssemblyExpense extends Model
         'account_id',
         'amount',
         'allocation_basis',
+        'unit_rate',
+        'cost_quantity',
+        'category_name',
+        'cost_sheet_group',
         'note',
     ];
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:4'];
+        return [
+            'amount' => 'decimal:4',
+            'unit_rate' => 'decimal:6',
+            'cost_quantity' => 'decimal:6',
+        ];
     }
 
     public function batch(): BelongsTo

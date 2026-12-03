@@ -23,11 +23,25 @@
         <div class="invalid-feedback d-block barcode-error" style="display:none"></div>
       </div>
 
-      <div class="col-12 mb-16">
-        <label class="form-label text-sm mb-8">Name <span class="text-danger">*</span></label>
+      <div class="col-md-6 mb-16">
+        <label class="form-label text-sm mb-8">Product / Variant Name <span class="text-danger">*</span></label>
         <input type="text" name="name" class="form-control radius-8" required maxlength="200"
-               value="{{ $product->name ?? '' }}" placeholder="Finished product name">
+               value="{{ $product->name ?? '' }}" placeholder="e.g. Holder 2-Pin Black">
         <div class="invalid-feedback d-block name-error" style="display:none"></div>
+      </div>
+
+      <div class="col-md-6 mb-16">
+        <label class="form-label text-sm mb-8" for="finishedProductFamily">Product Family / Generic Name</label>
+        <select id="finishedProductFamily" name="finished_product_family_id" class="form-select js-s2">
+          <option value="">Standalone product (no family)</option>
+          @foreach ($families as $family)
+            <option value="{{ $family->id }}" @selected($product?->finished_product_family_id == $family->id)>
+              {{ $family->name }}
+            </option>
+          @endforeach
+        </select>
+        <small class="text-muted">Example: select Holder for both Black and White variants.</small>
+        <div class="invalid-feedback d-block finished_product_family_id-error" style="display:none"></div>
       </div>
 
       <div class="col-md-6 mb-16">

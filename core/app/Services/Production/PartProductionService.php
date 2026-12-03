@@ -386,6 +386,8 @@ final class PartProductionService
         foreach ($lines as $index => $line) {
             if (blank($line['production_expense_category_id'] ?? null)
                 && blank($line['amount'] ?? null)
+                && blank($line['unit_rate'] ?? null)
+                && blank($line['cost_quantity'] ?? null)
                 && blank($line['note'] ?? null)) {
                 continue;
             }
@@ -399,11 +401,35 @@ final class PartProductionService
                 throw new InvalidPartProductionException('Expense line '.($index + 1).' has an unavailable category.');
             }
 
+            $basis = $line['allocation_basis'] ?? 'BATCH';
+            $unitRate = null;
+            $costQuantity = null;
+
+            switch ($basis) {
+                case 'PER_UNIT':
+                    $unitRate = $this->decimal($line['unit_rate'] ?? null, 6, false, 'Unit rate');
+                    $costQuantity = $this->decimal($line['cost_quantity'] ?? null, 6, false, 'Cost quantity');
+                    $amount = $this->roundProduct($unitRate, $costQuantity, 4);
+                    if (bccomp($amount, '0', 4) <= 0 || bccomp($amount, '9999999999999999.9999', 4) > 0) {
+                        throw new InvalidPartProductionException('The calculated line total is outside the supported amount range.');
+                    }
+                    break;
+                case 'BATCH':
+                    $amount = $this->decimal($line['amount'] ?? null, 4, false, 'Expense amount');
+                    break;
+                default:
+                    throw new InvalidPartProductionException('Choose a valid cost basis for expense line '.($index + 1).'.');
+            }
+
             $normalized[] = [
                 'production_expense_category_id' => $category->id,
+                'category_name' => $category->name,
+                'cost_sheet_group' => $category->costSheetGroup()->value,
                 'account_id' => null,
-                'amount' => $this->decimal($line['amount'] ?? null, 4, false, 'Expense amount'),
-                'allocation_basis' => 'BATCH',
+                'amount' => $amount,
+                'allocation_basis' => $basis,
+                'unit_rate' => $unitRate,
+                'cost_quantity' => $costQuantity,
                 'note' => $this->nullableText($line['note'] ?? null),
             ];
         }

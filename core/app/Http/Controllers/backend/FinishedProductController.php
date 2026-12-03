@@ -4,12 +4,16 @@ namespace App\Http\Controllers\backend;
 
 use App\Http\Controllers\Controller;
 use App\Models\backend\FinishedProduct;
+use App\Models\backend\FinishedProductFamily;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
 
@@ -45,11 +49,11 @@ class FinishedProductController extends Controller
         $status = $request->input('status');
 
         $query = FinishedProduct::query()
-            ->with(['category:id,name,code', 'baseUnit:id,name,code', 'brand:id,name'])
+            ->with(['category:id,name,code', 'baseUnit:id,name,code', 'brand:id,name', 'family:id,name'])
             ->select([
                 'id', 'product_code', 'barcode', 'name', 'finished_product_category_id',
                 'base_unit_id', 'brand_id', 'retail_price', 'wholesale_price',
-                'image_path', 'is_active', 'created_at',
+                'image_path', 'is_active', 'created_at', 'finished_product_family_id',
             ]);
 
         $total = (clone $query)->count();
@@ -63,6 +67,7 @@ class FinishedProductController extends Controller
                 $builder->where('product_code', 'like', "%{$search}%")
                     ->orWhere('barcode', 'like', "%{$search}%")
                     ->orWhere('name', 'like', "%{$search}%")
+                    ->orWhereHas('family', fn (Builder $family) => $family->where('name', 'like', "%{$search}%"))
                     ->orWhereHas('category', fn (Builder $category) => $category
                         ->where('name', 'like', "%{$search}%")
                         ->orWhere('code', 'like', "%{$search}%"))
@@ -113,7 +118,9 @@ class FinishedProductController extends Controller
                 $product->id,
                 $image,
                 '<code>'.e($product->product_code).'</code>',
-                '<strong>'.e($product->name).'</strong>'.($product->barcode ? '<div class="text-muted text-xs">'.e($product->barcode).'</div>' : ''),
+                '<strong>'.e($product->name).'</strong>'
+                    .($product->family ? '<div class="text-muted text-xs">Family: '.e($product->family->name).'</div>' : '')
+                    .($product->barcode ? '<div class="text-muted text-xs">'.e($product->barcode).'</div>' : ''),
                 e($product->category?->name ?? '—'),
                 e($product->baseUnit?->name ?? '—').($product->baseUnit?->code ? ' <small class="text-muted">('.e($product->baseUnit->code).')</small>' : ''),
                 e($product->brand?->name ?? '—'),
@@ -136,6 +143,7 @@ class FinishedProductController extends Controller
     {
         return view('backend.modules.finished_product.modal', [
             'product' => null,
+            'families' => FinishedProductFamily::query()->orderBy('name')->get(['id', 'name']),
             'action' => route('inventory.finished-products.store'),
             'method' => 'POST',
             'title' => 'Add Finished Product',
@@ -144,14 +152,71 @@ class FinishedProductController extends Controller
 
     public function editModal(FinishedProduct $finishedProduct): View
     {
-        $finishedProduct->load(['category:id,name,code', 'baseUnit:id,name,code', 'brand:id,name']);
+        $finishedProduct->load(['category:id,name,code', 'baseUnit:id,name,code', 'brand:id,name', 'family:id,name']);
 
         return view('backend.modules.finished_product.modal', [
             'product' => $finishedProduct,
+            'families' => FinishedProductFamily::query()->orderBy('name')->get(['id', 'name']),
             'action' => route('inventory.finished-products.update', $finishedProduct),
             'method' => 'PUT',
             'title' => 'Edit Finished Product',
         ]);
+    }
+
+    public function familiesModal(Request $request): View
+    {
+        return view('backend.modules.finished_product.families_modal', [
+            'families' => FinishedProductFamily::query()->withCount('products')->orderBy('name')->get(),
+            'canRename' => $request->user()?->canDo('inventory.finished-products.families.update', 'edit') ?? false,
+        ]);
+    }
+
+    public function createFamilyModal(): View
+    {
+        return view('backend.modules.finished_product.family_modal', ['family' => null]);
+    }
+
+    public function storeFamily(Request $request): JsonResponse
+    {
+        $name = $this->validatedFamilyName($request);
+        $family = FinishedProductFamily::query()->firstOrCreate(
+            ['name_key' => Str::lower($name)],
+            ['name' => $name],
+        );
+        if (! $family->wasRecentlyCreated) {
+            throw ValidationException::withMessages(['name' => 'This product family already exists. Select it on the Finished Product form.']);
+        }
+
+        return response()->json(['success' => true, 'msg' => 'Product family created.', 'id' => $family->id], 201);
+    }
+
+    public function editFamilyModal(FinishedProductFamily $family): View
+    {
+        return view('backend.modules.finished_product.family_modal', ['family' => $family]);
+    }
+
+    public function updateFamily(Request $request, FinishedProductFamily $family): JsonResponse
+    {
+        $name = $this->validatedFamilyName($request);
+
+        try {
+            $family->update(['name' => $name, 'name_key' => Str::lower($name)]);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['name' => 'This product family already exists. Enter a different name.']);
+        }
+
+        return response()->json(['success' => true, 'msg' => 'Product family renamed.', 'id' => $family->id]);
+    }
+
+    private function validatedFamilyName(Request $request): string
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:160']]);
+        $name = Str::squish($data['name']);
+        if ($name === '') {
+            throw ValidationException::withMessages(['name' => 'Enter a product family name.']);
+        }
+
+        return $name;
     }
 
     public function store(Request $request): JsonResponse
@@ -280,6 +345,8 @@ class FinishedProductController extends Controller
             ],
             'barcode' => ['nullable', 'string', 'max:100', Rule::unique('finished_products', 'barcode')->ignore($product?->id)],
             'name' => ['required', 'string', 'max:200'],
+            'finished_product_family_id' => ['sometimes', 'nullable', 'integer', Rule::exists('finished_product_families', 'id')],
+            'family_name' => ['prohibited'],
             'finished_product_category_id' => [
                 'required', 'integer',
                 Rule::exists('finished_product_categories', 'id')
@@ -304,7 +371,7 @@ class FinishedProductController extends Controller
             'product_code.regex' => 'Product code may contain only uppercase letters, numbers, dots, underscores and hyphens.',
         ]);
 
-        unset($data['image'], $data['remove_image']);
+        unset($data['image'], $data['remove_image'], $data['family_name']);
         $data['brand_id'] = $data['brand_id'] ?? null;
         $data['barcode'] = $data['barcode'] ?? null;
         $data['retail_price'] = $data['retail_price'] ?? null;

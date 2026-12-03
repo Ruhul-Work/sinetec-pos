@@ -205,6 +205,11 @@ Route::middleware(['web', 'auth', 'perm', 'branchscope'])->group(function () {
 
         Route::prefix('finished-products')->name('finished-products.')->controller(FinishedProductController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('families', 'familiesModal')->name('families.index');
+            Route::get('families/create-modal', 'createFamilyModal')->name('families.createModal');
+            Route::post('families', 'storeFamily')->name('families.store');
+            Route::get('families/{family}/edit-modal', 'editFamilyModal')->whereNumber('family')->name('families.editModal');
+            Route::put('families/{family}', 'updateFamily')->whereNumber('family')->name('families.update');
             Route::post('list', 'listAjax')->name('list.ajax');
             Route::get('create-modal', 'createModal')->name('createModal');
             Route::post('/', 'store')->name('store');

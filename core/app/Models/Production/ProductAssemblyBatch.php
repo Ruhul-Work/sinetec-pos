@@ -29,6 +29,7 @@ class ProductAssemblyBatch extends Model
         'created_by',
         'completed_by',
         'completed_at',
+        'cost_sheet_prices',
     ];
 
     protected function casts(): array
@@ -41,6 +42,7 @@ class ProductAssemblyBatch extends Model
             'qc_status' => ProductionQcStatus::class,
             'status' => ProductAssemblyStatus::class,
             'completed_at' => 'datetime',
+            'cost_sheet_prices' => 'array',
         ];
     }
 

@@ -20,6 +20,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -328,7 +329,80 @@ class PosSaleController extends Controller
         $page = max((int) $request->input('page', 1), 1);
         $perPage = 24;
 
-        $query = DB::table('finished_products as product')
+        $products = $this->catalogProducts((int) $warehouse->id);
+
+        if ($barcode !== '') {
+            $results = $this->catalogRows($products->where('product.barcode', $barcode))
+                ->map(fn (object $product): array => $this->catalogSku($product));
+
+            return response()->json([
+                'results' => $results,
+                'pagination' => ['more' => false, 'total' => $results->count()],
+            ]);
+        }
+
+        $matches = (clone $products)
+            ->when($categoryId > 0, fn (Builder $query) => $query->where('product.finished_product_category_id', $categoryId))
+            ->when($search !== '', function (Builder $query) use ($search): void {
+                $query->where(function (Builder $query) use ($search): void {
+                    $query->where('product.name', 'like', "%{$search}%")
+                        ->orWhere('product.product_code', 'like', "%{$search}%")
+                        ->orWhere('product.barcode', 'like', "%{$search}%")
+                        ->orWhere('family.name', 'like', "%{$search}%");
+                });
+            });
+
+        $standaloneKey = 'CASE WHEN product.finished_product_family_id IS NULL THEN product.id ELSE NULL END';
+        $groups = $matches
+            ->select('product.finished_product_family_id as family_id', 'family.name as family_name')
+            ->selectRaw("{$standaloneKey} AS standalone_id")
+            ->selectRaw('COALESCE(family.name, MIN(product.name)) AS display_name')
+            ->groupBy('product.finished_product_family_id', 'family.name')
+            ->groupByRaw($standaloneKey);
+        $cards = DB::query()->fromSub($groups, 'catalog_cards');
+        $total = (clone $cards)->count();
+        $pageCards = $cards->orderBy('display_name')->orderBy('family_id')->orderBy('standalone_id')->forPage($page, $perPage)->get();
+
+        // A family matches by name or SKU. The picker then includes all active variants.
+        $rows = $this->catalogRows($products->where(function (Builder $query) use ($pageCards): void {
+            $query->whereIn('product.id', $pageCards->pluck('standalone_id')->filter())
+                ->orWhereIn('product.finished_product_family_id', $pageCards->pluck('family_id')->filter());
+        }));
+        $byId = $rows->keyBy('id');
+        $byFamily = $rows->whereNotNull('family_id')->groupBy('family_id');
+
+        $results = $pageCards->map(function (object $card) use ($byId, $byFamily): ?array {
+            if ($card->family_id === null) {
+                $product = $byId->get($card->standalone_id);
+
+                return $product ? $this->catalogSku($product) : null;
+            }
+
+            $variants = $byFamily->get($card->family_id);
+            if ($variants === null) {
+                return null;
+            }
+
+            $imageProduct = $variants->first(fn (object $sku): bool => filled($sku->image_path));
+            $items = $variants->map(fn (object $sku): array => $this->catalogSku($sku))->values();
+
+            return [
+                'family_id' => (int) $card->family_id,
+                'name' => $card->family_name,
+                'image_url' => $imageProduct ? image($imageProduct->image_path) : asset('theme/admin/assets/images/datatable/purchase1.svg'),
+                'variants' => $items,
+            ];
+        })->filter()->values();
+
+        return response()->json([
+            'results' => $results,
+            'pagination' => ['more' => $page * $perPage < $total, 'total' => $total],
+        ]);
+    }
+
+    private function catalogProducts(int $warehouseId): Builder
+    {
+        return DB::table('finished_products as product')
             ->join('units as unit', 'unit.id', '=', 'product.base_unit_id')
             ->join(
                 'finished_product_categories as category',
@@ -336,37 +410,23 @@ class PosSaleController extends Controller
                 '=',
                 'product.finished_product_category_id',
             )
-            ->leftJoin('finished_product_stock_balances as stock', function ($join) use ($warehouse): void {
+            ->leftJoin('finished_product_stock_balances as stock', function ($join) use ($warehouseId): void {
                 $join->on('stock.finished_product_id', '=', 'product.id')
-                    ->where('stock.warehouse_id', '=', $warehouse->id);
+                    ->where('stock.warehouse_id', '=', $warehouseId);
             })
+            ->leftJoin('finished_product_families as family', 'family.id', '=', 'product.finished_product_family_id')
             ->whereNull('product.deleted_at')
             ->where('product.is_active', true)
             ->whereNull('category.deleted_at')
             ->where('category.is_active', true);
+    }
 
-        if ($barcode !== '') {
-            $query->where('product.barcode', $barcode);
-        } else {
-            if ($categoryId > 0) {
-                $query->where('product.finished_product_category_id', $categoryId);
-            }
-            if ($search !== '') {
-                $query->where(function (Builder $builder) use ($search): void {
-                    $builder->where('product.name', 'like', "%{$search}%")
-                        ->orWhere('product.product_code', 'like', "%{$search}%")
-                        ->orWhere('product.barcode', 'like', "%{$search}%");
-                });
-            }
-        }
-
-        $total = (clone $query)->count();
-        $products = $query
-            ->orderBy('product.name')
-            ->skip(($page - 1) * $perPage)
-            ->take($perPage)
+    private function catalogRows(Builder $query): Collection
+    {
+        return $query->orderBy('product.name')->orderBy('product.id')
             ->get([
                 'product.id',
+                'product.finished_product_family_id as family_id',
                 'product.name',
                 'product.product_code',
                 'product.image_path',
@@ -377,33 +437,30 @@ class PosSaleController extends Controller
                 'unit.precision as unit_precision',
                 'category.name as category_name',
                 DB::raw('COALESCE(stock.quantity, 0) as stock_quantity'),
-            ])
-            ->map(fn (object $product): array => [
-                'id' => (int) $product->id,
-                'name' => $product->name,
-                'code' => $product->product_code,
-                'category_name' => $product->category_name,
-                'image_url' => $product->image_path
-                    ? image($product->image_path)
-                    : asset('theme/admin/assets/images/datatable/purchase1.svg'),
-                'base_unit_id' => (int) $product->base_unit_id,
-                'base_unit_name' => $product->unit_name,
-                'base_unit_code' => $product->unit_code,
-                'unit_precision' => (int) $product->unit_precision,
-                'retail_price' => $product->retail_price === null
-                    ? null
-                    : number_format((float) $product->retail_price, 2, '.', ''),
-                'stock_quantity' => $this->formatQuantity($product->stock_quantity),
-                'in_stock' => bccomp((string) $product->stock_quantity, '0', 6) === 1,
             ]);
+    }
 
-        return response()->json([
-            'results' => $products,
-            'pagination' => [
-                'more' => $page * $perPage < $total,
-                'total' => $total,
-            ],
-        ]);
+    private function catalogSku(object $product): array
+    {
+        $imageUrl = $product->image_path ? image($product->image_path) : null;
+
+        return [
+            'id' => (int) $product->id,
+            'name' => $product->name,
+            'code' => $product->product_code,
+            'category_name' => $product->category_name,
+            'image_url' => $imageUrl ?? asset('theme/admin/assets/images/datatable/purchase1.svg'),
+            'thumbnail_url' => $imageUrl !== image(null) ? $imageUrl : null,
+            'base_unit_id' => (int) $product->base_unit_id,
+            'base_unit_name' => $product->unit_name,
+            'base_unit_code' => $product->unit_code,
+            'unit_precision' => (int) $product->unit_precision,
+            'retail_price' => $product->retail_price === null
+                ? null
+                : number_format((float) $product->retail_price, 2, '.', ''),
+            'stock_quantity' => $this->formatQuantity($product->stock_quantity),
+            'in_stock' => bccomp((string) $product->stock_quantity, '0', 6) === 1,
+        ];
     }
 
     public function units(Request $request, int $finishedProduct): JsonResponse

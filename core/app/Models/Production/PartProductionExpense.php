@@ -16,6 +16,10 @@ class PartProductionExpense extends Model
         'account_id',
         'amount',
         'allocation_basis',
+        'unit_rate',
+        'cost_quantity',
+        'category_name',
+        'cost_sheet_group',
         'note',
     ];
 
@@ -23,6 +27,8 @@ class PartProductionExpense extends Model
     {
         return [
             'amount' => 'decimal:4',
+            'unit_rate' => 'decimal:6',
+            'cost_quantity' => 'decimal:6',
         ];
     }
 

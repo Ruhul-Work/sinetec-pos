@@ -8,6 +8,7 @@ use App\Exceptions\Sales\InvalidSaleCheckoutException;
 use App\Exceptions\Sales\InvalidSaleException;
 use App\Http\Controllers\backend\CustomerController;
 use App\Http\Controllers\backend\CustomerReceivableController;
+use App\Http\Controllers\backend\FinishedProductController;
 use App\Http\Controllers\backend\PosSaleController;
 use App\Http\Controllers\backend\WholesaleSaleController;
 use App\Models\backend\Account;
@@ -15,7 +16,9 @@ use App\Models\backend\Branch;
 use App\Models\backend\Customer;
 use App\Models\backend\FinishedProduct;
 use App\Models\backend\FinishedProductCategory;
+use App\Models\backend\FinishedProductFamily;
 use App\Models\backend\FiscalYear;
+use App\Models\backend\Role;
 use App\Models\backend\Unit;
 use App\Models\backend\User;
 use App\Models\backend\Warehouse;
@@ -23,6 +26,8 @@ use App\Models\Inventory\FinishedProductStockBalance;
 use App\Services\Sales\CustomerReceiptService;
 use App\Services\Sales\SaleCheckoutService;
 use App\Services\Sales\SaleDraftService;
+use App\Support\PermCache;
+use Database\Seeders\CorePermissionSeeder;
 use Database\Seeders\FinanceFoundationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -64,6 +69,173 @@ class SaleDraftServiceTest extends TestCase
         $this->assertSame('185.0000', $sale->total);
         $this->assertSame('185.0000', $sale->due_amount);
         $this->assertSame('100.0000', $sale->items->first()->unit_price);
+    }
+
+    public function test_pos_groups_finished_variants_without_changing_sku_identity(): void
+    {
+        $setup = $this->setupSalesFoundation();
+        $warehouse = $setup['warehouse'];
+        $products = app(FinishedProductController::class);
+        $familyId = $products->storeFamily(Request::create('/families', 'POST', ['name' => ' Holder ']))
+            ->getData(true)['id'];
+        $baseFields = [
+            'finished_product_category_id' => $setup['category']->id,
+            'base_unit_id' => $setup['unit']->id,
+            'is_active' => true,
+        ];
+
+        $variantIds = [];
+        foreach ([
+            ['Black', '1001', true],
+            ['White', '1002', true],
+            ['Retired', '1003', false],
+        ] as [$name, $barcode, $active]) {
+            $response = $products->store(Request::create('/products', 'POST', [
+                'product_code' => 'FG-HOLDER-'.strtoupper($name),
+                'barcode' => $barcode,
+                'name' => 'Holder '.$name,
+                'finished_product_family_id' => $familyId,
+                'retail_price' => '120',
+                'is_active' => $active,
+            ] + $baseFields));
+            $variantIds[$name] = $response->getData(true)['id'];
+        }
+        $this->assertDatabaseCount('finished_product_families', 1);
+        $family = FinishedProductFamily::query()->sole();
+        $this->assertSame('Holder', $family->name);
+        $whiteVariant = FinishedProduct::findOrFail($variantIds['White']);
+        $this->assertSame($family->id, $whiteVariant->finished_product_family_id);
+        $whiteThumbnail = 'https://example.test/holder-white.png';
+        $whiteVariant->update(['image_path' => $whiteThumbnail]);
+
+        $secondWarehouse = Warehouse::query()->create([
+            'branch_id' => $setup['branch']->id,
+            'name' => 'Second Showroom',
+            'code' => 'SECOND',
+            'type' => 'showroom',
+            'is_active' => true,
+        ]);
+        FinishedProductStockBalance::query()->create([
+            'finished_product_id' => $variantIds['White'],
+            'warehouse_id' => $secondWarehouse->id,
+            'quantity' => 9,
+        ]);
+        FinishedProductStockBalance::query()->create([
+            'finished_product_id' => $variantIds['Black'],
+            'warehouse_id' => $warehouse->id,
+            'quantity' => 4,
+        ]);
+
+        $pos = app(PosSaleController::class);
+        $filters = ['warehouse_id' => $warehouse->id, 'category_id' => $setup['category']->id];
+        $gallery = $pos->catalog(Request::create('/catalog', 'GET', $filters))->getData(true);
+        $this->assertSame(2, $gallery['pagination']['total']);
+        $this->assertSame($setup['product']->id, $gallery['results'][0]['id']);
+        $holder = $gallery['results'][1];
+        $this->assertSame($family->id, $holder['family_id']);
+        $this->assertSame([$variantIds['Black'], $variantIds['White']], array_column($holder['variants'], 'id'));
+        $this->assertSame(['4', '0'], array_column($holder['variants'], 'stock_quantity'));
+        $this->assertSame([true, false], array_column($holder['variants'], 'in_stock'));
+        $this->assertSame([null, $whiteThumbnail], array_column($holder['variants'], 'thumbnail_url'));
+
+        $search = $pos->catalog(Request::create('/catalog', 'GET', $filters + ['q' => 'FG-HOLDER-WHITE']))->getData(true);
+        $this->assertSame([$holder], $search['results']);
+        $scanned = $pos->catalog(Request::create('/catalog', 'GET', $filters + ['barcode' => '1001']))->getData(true);
+        $this->assertSame([$holder['variants'][0]], $scanned['results']);
+
+        $sale = app(SaleDraftService::class)->createDraft(
+            ['channel' => 'POS', 'warehouse_id' => $warehouse->id],
+            [['finished_product_id' => $variantIds['Black'], 'unit_id' => $setup['unit']->id, 'quantity' => 1]],
+            null,
+        );
+        $this->assertSame($variantIds['Black'], $sale->items->sole()->finished_product_id);
+        $this->assertSame('120.0000', $sale->total);
+
+        for ($index = 1; $index <= 23; $index++) {
+            FinishedProduct::create([
+                'product_code' => sprintf('FG-EXTRA-%02d', $index),
+                'name' => sprintf('Extra %02d', $index),
+            ] + $baseFields);
+        }
+        $firstPage = $pos->catalog(Request::create('/catalog', 'GET', $filters))->getData(true);
+        $secondPage = $pos->catalog(Request::create('/catalog', 'GET', $filters + ['page' => 2]))->getData(true);
+        $this->assertCount(24, $firstPage['results']);
+        $this->assertSame(['more' => true, 'total' => 25], $firstPage['pagination']);
+        $this->assertSame([$holder], $secondPage['results']);
+        $this->assertSame(['more' => false, 'total' => 25], $secondPage['pagination']);
+
+        $white = FinishedProduct::findOrFail($variantIds['White']);
+        $products->update(Request::create('/products', 'PUT', [
+            'product_code' => $white->product_code,
+            'name' => $white->name,
+            'finished_product_family_id' => null,
+        ] + $baseFields), $white);
+        $this->assertNull($white->fresh()->finished_product_family_id);
+    }
+
+    public function test_staff_precreate_unique_families_and_skus_only_accept_existing_family_ids(): void
+    {
+        $setup = $this->setupSalesFoundation();
+        $this->seed(CorePermissionSeeder::class);
+        $role = Role::create(['name' => 'Product staff', 'key' => 'product-staff']);
+        DB::table('role_permissions')->insert([
+            'role_id' => $role->id,
+            'permission_id' => DB::table('permissions')->where('key', 'inventory.finished_products')->value('id'),
+            'can_view' => true,
+            'can_add' => true,
+        ]);
+        $staff = User::create([
+            'name' => 'Product staff',
+            'email' => 'product-staff@example.test',
+            'password' => bcrypt('test-only-password'),
+            'role_id' => $role->id,
+            'branch_id' => $setup['branch']->id,
+            'status' => true,
+        ]);
+
+        $this->actingAs($staff)->get(route('inventory.finished-products.families.createModal'))->assertOk();
+        $family = $this->postJson(route('inventory.finished-products.families.store'), ['name' => 'Wall Holder'])
+            ->assertCreated();
+        $this->postJson(route('inventory.finished-products.families.store'), ['name' => 'wall   holder'])
+            ->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->assertDatabaseCount('finished_product_families', 1);
+        $this->get(route('inventory.finished-products.createModal'))->assertOk()->assertSee('Wall Holder');
+
+        $sku = [
+            'product_code' => 'FG-HOLDER-1',
+            'name' => 'Wall Holder Black',
+            'finished_product_category_id' => $setup['category']->id,
+            'base_unit_id' => $setup['unit']->id,
+            'is_active' => true,
+        ];
+        $url = route('inventory.finished-products.store');
+        $this->postJson($url, $sku + ['family_name' => 'Wall Holddr'])
+            ->assertUnprocessable()->assertJsonValidationErrors('family_name');
+        $this->postJson($url, $sku + ['finished_product_family_id' => 99999])
+            ->assertUnprocessable()->assertJsonValidationErrors('finished_product_family_id');
+        $familyId = $family->json('id');
+        $productId = $this->postJson($url, $sku + ['finished_product_family_id' => $familyId])
+            ->assertCreated()->json('id');
+
+        $listUrl = route('inventory.finished-products.families.index');
+        $editUrl = route('inventory.finished-products.families.editModal', $familyId);
+        $updateUrl = route('inventory.finished-products.families.update', $familyId);
+        $this->get($listUrl)->assertOk()->assertDontSee('Rename')->assertViewHas('families', function ($families): bool {
+            return $families->sole()->products_count === 1;
+        });
+        $this->get($editUrl)->assertForbidden();
+        $this->putJson($updateUrl, ['name' => 'LED Holder'])->assertForbidden();
+
+        DB::table('role_permissions')->where('role_id', $role->id)->update(['can_edit' => true]);
+        PermCache::forgetRole($role->id);
+        $this->get($listUrl)->assertOk()->assertSee('Rename');
+        $this->get($editUrl)->assertOk()->assertSee('Wall Holder');
+        $this->postJson(route('inventory.finished-products.families.store'), ['name' => 'Ceiling Holder'])->assertCreated();
+        $this->putJson($updateUrl, ['name' => ' ceiling   holder '])
+            ->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->putJson($updateUrl, ['name' => 'LED Holder'])->assertOk();
+        $this->assertDatabaseHas('finished_product_families', ['id' => $familyId, 'name' => 'LED Holder']);
+        $this->assertDatabaseHas('finished_products', ['id' => $productId, 'finished_product_family_id' => $familyId]);
     }
 
     public function test_wholesale_draft_requires_an_active_customer(): void

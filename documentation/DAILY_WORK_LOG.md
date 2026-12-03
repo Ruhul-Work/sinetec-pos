@@ -477,3 +477,33 @@ project: Sinetec POS
 4. Added the permission-aware POS shortcut and animated border, and removed placeholder messaging and notification controls.
 5. Consolidated sidebar headings, corrected the Final Product Assembly menu guard and audited non-super-user menu permissions.
 6. Reviewed the active documentation and recorded the remaining Phase 8 validation and go-live work.
+
+---
+
+## Date: 2026-11-26
+
+**ID:** BFT4
+
+project: Sinetek POS
+
+1. Reviewed the updated variant and production-costing requirements. Agreed to keep the latest inbound cost rule for the first costing iteration. — approx. 45 min
+2. Added Product Family / Generic Name grouping and applied the local migration. Preserved individual SKU codes, barcodes, prices, recipes and warehouse stock. — approx. 1 hour
+3. Added grouped POS gallery cards and a variant picker with warehouse-specific availability. Kept direct cart entry for standalone products and SKU barcode scans. — approx. 1 hour 30 min
+4. Added separate family creation, a searchable SKU dropdown, and a Manage Families modal with linked SKU counts, permission-aware rename and duplicate-name protection. — approx. 1 hour 30 min
+5. Polished family controls and matched the POS family and standalone product card typography. — approx. 45 min
+6. Verified SKU-specific assembly output, barcode lookup, permissions and rename behavior through full and focused test runs. Updated the database design and user guide. — approx. 1 hour
+
+**Total:** Approx. 6 hours 30 minutes
+
+---
+
+## Date: 2026-12-01
+
+**ID:** BFT4
+
+project: Sinetec POS
+
+1. Polished the POS variant popup with optional SKU thumbnails, clearer price and warehouse stock, and disabled selection for out-of-stock variants. Passed 16 focused tests.
+2. Reviewed the company's 12-piece Cost & Pricing Sheet and clarified line-level unit rates, required quantities, and finished-product cost per piece.
+3. Confirmed that Main Body and Coin Molding costs carry forward from Part Production as read-only lines. Coin Fitting and Main Body Fitting + Packing costs are entered during Final Assembly.
+4. Agreed to track Part Production electricity separately and show material, labour, and overhead breakdowns in one report without double-counting or creating Finance journals. Costing implementation is pending.

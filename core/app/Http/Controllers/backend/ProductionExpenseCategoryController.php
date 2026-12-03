@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\backend;
 
+use App\Enums\Production\CostSheetGroup;
 use App\Http\Controllers\Controller;
 use App\Models\Production\ProductionExpenseCategory;
 use Illuminate\Database\Eloquent\Builder;
@@ -150,12 +151,16 @@ class ProductionExpenseCategoryController extends Controller
                 Rule::unique('production_expense_categories', 'code')->ignore($category?->id),
             ],
             'name' => ['required', 'string', 'max:120'],
+            'cost_sheet_group' => ['nullable', Rule::enum(CostSheetGroup::class)],
             'is_active' => ['required', 'boolean'],
         ]);
 
         return [
             'code' => $data['code'],
             'name' => $data['name'],
+            'cost_sheet_group' => array_key_exists('cost_sheet_group', $data)
+                ? $data['cost_sheet_group']
+                : $category?->cost_sheet_group,
             'expense_account_id' => null,
             'is_active' => $request->boolean('is_active'),
         ];

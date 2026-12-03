@@ -100,6 +100,8 @@ Create `raw_material_categories`, `part_categories`, and `finished_product_categ
 
 ### 3.4 `finished_products`
 
+The optional `finished_product_family_id` links to `finished_product_families` for POS catalog grouping. A family stores a generic display name and a normalized unique name key. Each Finished Product record remains the SKU for BOM, assembly, warehouse stock, barcode, sales, returns and planning. Existing SKU references are preserved when a family is assigned.
+
 | Column | Type / rule |
 | --- | --- |
 | `id` | PK |

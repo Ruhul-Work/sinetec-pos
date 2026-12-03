@@ -35,6 +35,22 @@
           @include('backend.include.buttons')
         </ul>
 
+        @perm('inventory.finished-products.families.index')
+          <button type="button" class="btn btn-outline-secondary btn-sm px-12 py-4 radius-8 d-inline-flex align-items-center gap-1 AjaxModal"
+                  data-ajax-modal="{{ route('inventory.finished-products.families.index') }}" data-size="lg">
+            <i class="ri-folder-settings-line text-xl" aria-hidden="true"></i>
+            <span>Manage Families</span>
+          </button>
+        @endperm
+
+        @perm('inventory.finished-products.families.createModal', 'add')
+          <button type="button" class="btn btn-outline-success btn-sm px-12 py-4 radius-8 d-inline-flex align-items-center gap-1 AjaxModal"
+                  data-ajax-modal="{{ route('inventory.finished-products.families.createModal') }}">
+            <i class="ri-folder-add-line text-xl" aria-hidden="true"></i>
+            <span>Add Product Family</span>
+          </button>
+        @endperm
+
         @perm('inventory.finished-products.store', 'add')
           <button class="d-flex btn btn-primary btn-sm px-12 py-8 radius-8 AjaxModal"
                   data-ajax-modal="{{ route('inventory.finished-products.createModal') }}"

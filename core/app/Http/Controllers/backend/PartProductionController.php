@@ -409,7 +409,10 @@ class PartProductionController extends Controller
             'consumptions.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999999999999.999999'],
             'expenses' => ['nullable', 'array'],
             'expenses.*.production_expense_category_id' => ['nullable', 'integer'],
+            'expenses.*.allocation_basis' => ['nullable', Rule::in(['BATCH', 'PER_UNIT'])],
             'expenses.*.amount' => ['nullable', 'numeric', 'gt:0', 'max:9999999999999999.9999'],
+            'expenses.*.unit_rate' => ['nullable', 'numeric', 'gt:0', 'decimal:0,6'],
+            'expenses.*.cost_quantity' => ['nullable', 'numeric', 'gt:0', 'decimal:0,6'],
             'expenses.*.note' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -430,6 +433,8 @@ class PartProductionController extends Controller
                 $data['expenses'] ?? [],
                 fn (array $expense): bool => filled($expense['production_expense_category_id'] ?? null)
                     || filled($expense['amount'] ?? null)
+                    || filled($expense['unit_rate'] ?? null)
+                    || filled($expense['cost_quantity'] ?? null)
                     || filled($expense['note'] ?? null),
             )),
         ];

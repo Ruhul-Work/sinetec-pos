@@ -335,6 +335,24 @@
     </form>
   </div>
 
+  <div class="modal fade" id="posVariantModal" tabindex="-1" aria-labelledby="posVariantTitle"
+       aria-describedby="posVariantDescription" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content pos-variant-modal">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title mb-1" id="posVariantTitle">Choose a variant</h5>
+            <p class="text-secondary-light text-sm mb-0" id="posVariantDescription">Choose an in-stock variant to add it to the cart.</p>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div id="posVariantOptions" class="pos-variant-options"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <template id="posSaleLineTemplate">
     @include('backend.modules.pos_sale.line', ['index' => '__INDEX__', 'line' => []])
   </template>
@@ -387,7 +405,7 @@
       let nextPaymentIndex = 0;
       let catalogPage = 1;
       let catalogHasMore = false;
-      let catalogLoading = false;
+      let catalogRequest = null;
       let catalogSearchTimer;
       let previousWarehouse = String($('#posWarehouse').val() || '');
       let revertingWarehouse = false;
@@ -422,8 +440,67 @@
       function updateCatalogSelection() {
         const selected = selectedProductIds();
         $('#posProductCatalog .pos-catalog-card').each(function() {
-          $(this).toggleClass('is-selected', selected.has(String($(this).data('product-id'))));
+          const product = $(this).data('product');
+          const products = product.variants || [product];
+          $(this).toggleClass('is-selected', products.some(sku => selected.has(String(sku.id))));
         });
+      }
+
+      function productPrice(product) {
+        return product.retail_price === null ? 'Set price in cart' : `৳${Number(product.retail_price).toFixed(2)}`;
+      }
+
+      function showVariants(family, trigger) {
+        const warehouseId = String($('#posWarehouse').val() || '');
+        const modalElement = document.getElementById('posVariantModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+        const $options = $('#posVariantOptions').empty();
+        $('#posVariantTitle').text(family.name);
+
+        family.variants.forEach(function(variant) {
+          const $option = $('<button>', {
+            type: 'button',
+            class: 'pos-variant-option',
+            disabled: !variant.in_stock,
+          });
+
+          if (variant.thumbnail_url) {
+            const $thumbnail = $('<span>', { class: 'pos-variant-thumbnail' });
+            const $image = $('<img>', { alt: '', loading: 'lazy', decoding: 'async' })
+              .one('error', () => $thumbnail.remove())
+              .attr('src', variant.thumbnail_url);
+            $option.append($thumbnail.append($image));
+          }
+
+          const stockClass = variant.in_stock ? 'pos-stock-badge--available' : 'pos-stock-badge--empty';
+          const stockText = variant.in_stock
+            ? `${variant.stock_quantity} ${variant.base_unit_code} in stock`
+            : 'Out of stock';
+          $option.append(
+            $('<span>', { class: 'pos-variant-details' }).append(
+              $('<strong>').text(variant.name),
+              $('<small>', { class: 'text-secondary-light' }).text(variant.code),
+            ),
+            $('<span>', { class: 'pos-variant-stats' }).append(
+              $('<strong>').text(productPrice(variant)),
+              $('<span>', { class: `pos-stock-badge ${stockClass}` }).text(stockText),
+            ),
+          );
+          $option.on('click', function() {
+            if (String($('#posWarehouse').val() || '') === warehouseId) {
+              addProduct(variant);
+            }
+            modal.hide();
+          });
+          $options.append($option);
+        });
+
+        modalElement.addEventListener('hidden.bs.modal', function() {
+          if (trigger.isConnected) {
+            trigger.focus();
+          }
+        }, { once: true });
+        modal.show(trigger);
       }
 
       function catalogMessage(icon, title, message) {
@@ -447,11 +524,11 @@
         }
 
         products.forEach(function(product) {
+          const isFamily = Array.isArray(product.variants);
           const $card = $('<button>', {
             type: 'button',
             class: 'po-catalog-card pos-catalog-card',
-            'data-product-id': product.id,
-            disabled: !product.in_stock,
+            disabled: !isFamily && !product.in_stock,
           }).data('product', product);
 
           const $productImage = $('<img>', {
@@ -464,17 +541,28 @@
               }
             });
           const $image = $('<div>', { class: 'po-catalog-card__image' }).append($productImage);
-          const priceText = product.retail_price === null ? 'Set price in cart' : `৳${Number(product.retail_price).toFixed(2)}`;
-          const stockClass = product.in_stock ? 'pos-stock-badge--available' : 'pos-stock-badge--empty';
+          const hasStock = isFamily ? product.variants.some(variant => variant.in_stock) : product.in_stock;
+          const stockClass = hasStock ? 'pos-stock-badge--available' : 'pos-stock-badge--empty';
+          const stockText = isFamily
+            ? `${product.variants.length} ${product.variants.length === 1 ? 'variant' : 'variants'}`
+            : `Stock: ${product.stock_quantity} ${product.base_unit_code}`;
+          const actionLabel = isFamily ? 'Choose a variant' : (product.in_stock ? 'Add to cart' : 'Out of stock');
+          const actionIcon = isFamily ? 'mdi:format-list-bulleted' : (product.in_stock ? 'mdi:plus' : 'mdi:package-variant-remove');
           const $content = $('<div>', { class: 'po-catalog-card__content' })
             .append($('<div>', { class: 'pos-catalog-card__badges' })
               .append($('<span>', { class: `pos-stock-badge ${stockClass}` })
-                .text(`Stock: ${product.stock_quantity} ${product.base_unit_code}`)))
-            .append($('<strong>', { title: `${product.name} (${product.code})` }).text(product.name))
-            .append($('<small>').text(product.code))
-            .append($('<b>', { class: 'pos-product-price' }).text(priceText))
-            .append($('<span>', { class: 'po-card-add', title: product.in_stock ? 'Add to cart' : 'Out of stock' })
-              .append(`<iconify-icon icon="${product.in_stock ? 'mdi:plus' : 'mdi:package-variant-remove'}"></iconify-icon>`));
+                .text(stockText)))
+            .append($('<strong>', {
+              class: 'pos-catalog-card__name',
+              title: isFamily ? product.name : `${product.name} (${product.code})`,
+            }).text(product.name))
+            .append($('<small>').text(isFamily ? actionLabel : product.code));
+
+          if (!isFamily) {
+            $content.append($('<b>', { class: 'pos-product-price' }).text(productPrice(product)));
+          }
+          $content.append($('<span>', { class: 'po-card-add', title: actionLabel })
+            .append($('<iconify-icon>', { icon: actionIcon })));
 
           $card.append($image, $content);
           $catalog.append($card);
@@ -485,17 +573,18 @@
 
       function loadCatalog(append = false) {
         const warehouseId = $('#posWarehouse').val();
+        if (catalogRequest) {
+          if (append) {
+            return;
+          }
+          catalogRequest.abort();
+        }
         if (!warehouseId) {
           $('#posWarehouseGate').removeClass('d-none');
           $('#posProductCatalog, #posCatalogLoadMore').addClass('d-none');
           $('#posCatalogResultCount').text('0 products');
           return;
         }
-        if (catalogLoading) {
-          return;
-        }
-
-        catalogLoading = true;
         if (!append) {
           catalogPage = 1;
           $('#posProductCatalog')
@@ -504,7 +593,7 @@
         }
         $('#posWarehouseGate').addClass('d-none');
 
-        $.getJSON(catalogUrl, {
+        catalogRequest = $.getJSON(catalogUrl, {
           warehouse_id: warehouseId,
           q: $('#posCatalogSearch').val(),
           category_id: $('#posCatalogCategory').val(),
@@ -516,12 +605,15 @@
           $('#posCatalogLoadMore').toggleClass('d-none', !catalogHasMore);
           const totalCount = Number(response.pagination?.total || 0);
           $('#posCatalogResultCount').text(`${totalCount} ${totalCount === 1 ? 'product' : 'products'}`);
-        }).fail(function(xhr) {
+        }).fail(function(xhr, status) {
+          if (status === 'abort') {
+            return;
+          }
           const message = xhr.responseJSON?.message || 'Unable to load Finished Products.';
           $('#posProductCatalog').html(catalogMessage('mdi:alert-circle-outline', 'Product gallery unavailable', message));
           $('#posCatalogLoadMore').addClass('d-none');
         }).always(function() {
-          catalogLoading = false;
+          catalogRequest = null;
         });
       }
 
@@ -808,6 +900,7 @@
 
       function applyWarehouseChange(warehouseId) {
         previousWarehouse = String(warehouseId || '');
+        bootstrap.Modal.getInstance(document.getElementById('posVariantModal'))?.hide();
         catalogPage = 1;
         loadCatalog(false);
       }
@@ -877,14 +970,19 @@
       });
 
       $('#posCatalogLoadMore').on('click', function() {
-        if (catalogHasMore) {
+        if (catalogHasMore && !catalogRequest) {
           catalogPage += 1;
           loadCatalog(true);
         }
       });
 
       $(document).on('click', '.pos-catalog-card:not(:disabled)', function() {
-        addProduct($(this).data('product'));
+        const product = $(this).data('product');
+        if (Array.isArray(product.variants)) {
+          showVariants(product, this);
+          return;
+        }
+        addProduct(product);
       });
 
       $(document).on('click', '.btn-remove-pos-line', function() {

@@ -26,6 +26,9 @@
       $initialExpenses = $batch->expenses->map(fn ($line) => [
           'production_expense_category_id' => $line->production_expense_category_id,
           'amount' => $line->amount,
+          'allocation_basis' => $line->allocation_basis,
+          'unit_rate' => $line->unit_rate,
+          'cost_quantity' => $line->cost_quantity,
           'note' => $line->note,
       ])->values()->all();
   }
@@ -212,7 +215,7 @@
       <div class="card-header d-flex align-items-center justify-content-between gap-2">
         <div>
           <h5 class="card-title mb-0">Recorded Part Production Costs</h5>
-          <small class="text-muted">Optional batch costs such as labour, production power or transport.</small>
+          <small class="text-muted">Record labour, electricity or transport per part or as a batch total.</small>
         </div>
         <button type="button" id="addProductionExpense" class="btn btn-outline-primary btn-sm app-action-button">
           <iconify-icon icon="mdi:plus"></iconify-icon>
@@ -221,14 +224,16 @@
       </div>
       <div class="card-body">
         <div id="productionExpenseHeader" class="row g-2 fw-semibold text-sm mb-2 production-expense-header">
-          <div class="col-lg-5">Category</div>
-          <div class="col-lg-2 text-end">Amount</div>
-          <div class="col-lg-4">Note</div>
+          <div class="col-lg-3">Category</div>
+          <div class="col-lg-2">Cost Basis</div>
+          <div class="col-lg-1 text-end">Unit Rate</div>
+          <div class="col-lg-1 text-end">Quantity</div>
+          <div class="col-lg-2 text-end">Line Total</div>
+          <div class="col-lg-2">Note</div>
           <div class="col-lg-1 text-center">Action</div>
         </div>
         <div id="productionExpenses" class="d-grid gap-2"></div>
         <div id="emptyProductionExpenses" class="text-center text-muted py-20">No direct cost added.</div>
-        <small class="text-muted d-block mt-2">Each category must have an assigned account before this batch can be completed.</small>
       </div>
     </div>
 
@@ -306,7 +311,6 @@
           return [
               'id' => $category->id,
               'text' => $category->name.' ('.$category->code.')',
-              'account_configured' => true,
           ];
       })
       ->values();
@@ -415,38 +419,75 @@
 
   function addExpenseRow(expense = {}) {
     const index = expenseIndex++;
+    const batchAmount = expense.allocation_basis === 'BATCH'
+      || (!expense.allocation_basis && Boolean(expense.amount));
     const options = ['<option value="">Select category</option>'];
 
     expenseCategories.forEach(function(category) {
       const selected = Number(expense.production_expense_category_id) === Number(category.id)
         ? ' selected'
         : '';
-      const suffix = category.account_configured ? '' : ' — account not configured';
-      options.push(`<option value="${category.id}"${selected}>${escapeHtml(category.text + suffix)}</option>`);
+      options.push(`<option value="${category.id}"${selected}>${escapeHtml(category.text)}</option>`);
     });
 
     const row = $(`
       <div class="row g-2 align-items-center production-expense-row">
-        <div class="col-lg-5">
+        <div class="col-lg-3">
           <select
             name="expenses[${index}][production_expense_category_id]"
             class="form-select form-select-sm js-s2"
             aria-label="Category"
           >${options.join('')}</select>
         </div>
-        <div class="col-lg-2">
+        <div class="col-6 col-lg-2">
+          <select
+            name="expenses[${index}][allocation_basis]"
+            class="form-select form-select-sm js-production-expense-basis"
+            aria-label="Cost basis"
+          >
+            <option value="PER_UNIT">Per Part</option>
+            <option value="BATCH" ${batchAmount ? 'selected' : ''}>Batch Total</option>
+          </select>
+        </div>
+        <div class="col-6 col-lg-1">
+          <input
+            type="number"
+            name="expenses[${index}][unit_rate]"
+            class="form-control form-control-sm text-end js-production-expense-rate"
+            value="${escapeHtml(expense.unit_rate || '')}"
+            min="0.000001"
+            step="0.000001"
+            placeholder="Unit Rate"
+            aria-label="Unit rate per part"
+          >
+        </div>
+        <div class="col-6 col-lg-1">
+          <input
+            type="number"
+            name="expenses[${index}][cost_quantity]"
+            class="form-control form-control-sm text-end js-production-expense-quantity"
+            value="${escapeHtml(expense.cost_quantity || '')}"
+            min="0.000001"
+            step="0.000001"
+            placeholder="Qty"
+            aria-label="Cost quantity"
+          >
+        </div>
+        <div class="col-6 col-lg-2">
           <input
             type="number"
             name="expenses[${index}][amount]"
-            class="form-control form-control-sm text-end"
-            value="${escapeHtml(expense.amount || '')}"
+            class="form-control form-control-sm text-end js-production-expense-amount"
+            value="${batchAmount ? escapeHtml(expense.amount || '') : ''}"
             min="0.0001"
             step="0.0001"
             placeholder="0.00"
-            aria-label="Cost Amount"
+            aria-label="Batch amount"
           >
+          <input type="text" class="form-control form-control-sm text-end js-production-expense-total"
+            aria-label="Calculated line total" placeholder="0.0000" readonly>
         </div>
-        <div class="col-lg-4">
+        <div class="col-10 col-lg-2">
           <input
             type="text"
             name="expenses[${index}][note]"
@@ -457,7 +498,7 @@
             aria-label="Cost Note"
           >
         </div>
-        <div class="col-lg-1 text-center">
+        <div class="col-2 col-lg-1 text-center">
           <button
             type="button"
             class="btn p-0 w-32-px h-32-px rounded-circle d-inline-flex align-items-center
@@ -472,7 +513,21 @@
 
     $('#productionExpenses').append(row);
     S2.auto(row);
+    updateExpenseRow(row);
     toggleExpenseEmptyState();
+  }
+
+  function updateExpenseRow(row) {
+    const perUnit = row.find('.js-production-expense-basis').val() === 'PER_UNIT';
+    const rate = row.find('.js-production-expense-rate');
+    const quantity = row.find('.js-production-expense-quantity');
+    rate.add(quantity).prop('disabled', !perUnit);
+    row.find('.js-production-expense-amount').prop('disabled', perUnit).toggle(!perUnit);
+
+    const total = Number(rate.val()) * Number(quantity.val());
+    row.find('.js-production-expense-total')
+      .val(perUnit && total > 0 ? total.toFixed(4) : '')
+      .toggle(perUnit);
   }
 
   $('#loadBomPlan').on('click', loadBomPlan);
@@ -500,6 +555,11 @@
   });
   $('#addProductionExpense').on('click', function() {
     addExpenseRow();
+  });
+  $('#productionExpenses').on('change', '.js-production-expense-basis', function() {
+    updateExpenseRow($(this).closest('.production-expense-row'));
+  }).on('input', '.js-production-expense-rate, .js-production-expense-quantity', function() {
+    updateExpenseRow($(this).closest('.production-expense-row'));
   });
   $(document).on('click', '.remove-production-expense', function() {
     $(this).closest('.production-expense-row').remove();

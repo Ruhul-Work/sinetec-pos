@@ -19,6 +19,7 @@ class FinishedProduct extends Model
         'product_code',
         'barcode',
         'name',
+        'finished_product_family_id',
         'finished_product_category_id',
         'base_unit_id',
         'brand_id',
@@ -39,6 +40,11 @@ class FinishedProduct extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(FinishedProductCategory::class, 'finished_product_category_id');
+    }
+
+    public function family(): BelongsTo
+    {
+        return $this->belongsTo(FinishedProductFamily::class, 'finished_product_family_id');
     }
 
     public function baseUnit(): BelongsTo

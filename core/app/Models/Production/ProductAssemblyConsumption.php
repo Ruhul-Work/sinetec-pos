@@ -19,6 +19,7 @@ class ProductAssemblyConsumption extends Model
         'base_quantity',
         'unit_cost',
         'total_cost',
+        'inherited_cost_breakdown',
     ];
 
     protected function casts(): array
@@ -28,6 +29,7 @@ class ProductAssemblyConsumption extends Model
             'base_quantity' => 'decimal:6',
             'unit_cost' => 'decimal:4',
             'total_cost' => 'decimal:4',
+            'inherited_cost_breakdown' => 'array',
         ];
     }
 

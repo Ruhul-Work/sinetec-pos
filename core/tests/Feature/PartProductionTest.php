@@ -16,6 +16,7 @@ use App\Models\backend\User;
 use App\Models\backend\Warehouse;
 use App\Models\Inventory\RawMaterialStockMovement;
 use App\Models\Production\PartBom;
+use App\Models\Production\PartProductionBatch;
 use App\Models\Production\ProductionExpenseCategory;
 use App\Services\Production\PartBomService;
 use App\Services\Production\PartProductionService;
@@ -171,6 +172,49 @@ class PartProductionTest extends TestCase
             'source_type' => 'part_production_batch',
             'source_id' => $batch->id,
         ]);
+    }
+
+    public function test_per_part_electricity_is_calculated_on_server_and_kept_after_completion(): void
+    {
+        $setup = $this->productionSetup('10');
+        $this->seed(ProductionFoundationSeeder::class);
+        $electricity = ProductionExpenseCategory::query()->where('code', 'PRODUCTION_POWER')->firstOrFail();
+        $header = $this->header($setup, '3', '2', '1', 'PARTIAL');
+        $consumptions = [[
+            'raw_material_id' => $setup['raw_material']->id,
+            'unit_id' => $setup['unit']->id,
+            'quantity' => '3',
+        ]];
+        $response = app(PartProductionController::class)->store(Request::create('/production/part-productions', 'POST', $header + [
+            'consumptions' => $consumptions,
+            'expenses' => [[
+                'production_expense_category_id' => $electricity->id,
+                'allocation_basis' => 'PER_UNIT',
+                'unit_rate' => '0.200125',
+                'cost_quantity' => '3',
+                'amount' => '99',
+            ]],
+        ]));
+        $batch = PartProductionBatch::query()->sole();
+        $this->assertSame(route('production.part-productions.show', $batch), $response->getTargetUrl());
+
+        $service = app(PartProductionService::class);
+        $completed = $service->complete($batch, null);
+        $electricity->update(['name' => 'Renamed electricity category']);
+
+        $cost = $completed->expenses()->sole();
+        $this->assertSame('PER_UNIT', $cost->allocation_basis);
+        $this->assertSame('0.200125', $cost->unit_rate);
+        $this->assertSame('3.000000', $cost->cost_quantity);
+        $this->assertSame('0.6004', $cost->amount);
+        $this->assertSame('Production Electricity / Power', $cost->category_name);
+        $this->assertDatabaseHas('part_stock_movements', [
+            'source_type' => 'part_production_batch',
+            'source_id' => $batch->id,
+            'direction' => 'IN',
+            'unit_cost' => 0.3002,
+        ]);
+        $this->assertDatabaseCount('journal_entries', 0);
     }
 
     public function test_production_list_shows_report_only_cost_without_a_settlement_action(): void

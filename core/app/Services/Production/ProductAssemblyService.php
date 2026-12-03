@@ -5,6 +5,7 @@ namespace App\Services\Production;
 use App\Data\Inventory\StockPostingData;
 use App\Enums\Inventory\StockDirection;
 use App\Enums\Inventory\StockMovementType;
+use App\Enums\Production\PartProductionStatus;
 use App\Enums\Production\ProductAssemblyStatus;
 use App\Enums\Production\ProductionQcStatus;
 use App\Exceptions\Production\InvalidProductAssemblyException;
@@ -13,7 +14,10 @@ use App\Models\Inventory\PartStockBalance;
 use App\Models\Inventory\PartStockMovement;
 use App\Models\Inventory\RawMaterialStockBalance;
 use App\Models\Inventory\RawMaterialStockMovement;
+use App\Models\Inventory\StockMovement;
+use App\Models\Production\PartProductionBatch;
 use App\Models\Production\ProductAssemblyBatch;
+use App\Models\Production\ProductAssemblyConsumption;
 use App\Models\Production\ProductBom;
 use App\Models\Production\ProductBomItem;
 use App\Models\Production\ProductionExpenseCategory;
@@ -121,10 +125,11 @@ final class ProductAssemblyService
             $componentCost = '0.0000';
 
             foreach ($batch->consumptions->sortBy('id') as $line) {
-                $unitCost = $this->latestComponentCost($line, $batch);
-                $totalCost = $this->roundProduct((string) $line->base_quantity, $unitCost, 4);
+                $cost = $this->estimateComponentCost($line, $batch);
+                $unitCost = $cost['unit_cost'];
+                $totalCost = $cost['total_cost'];
 
-                $line->update(['unit_cost' => $unitCost, 'total_cost' => $totalCost]);
+                $line->update($cost);
                 $componentCost = bcadd($componentCost, $totalCost, 4);
 
                 $posting = new StockPostingData(
@@ -178,6 +183,10 @@ final class ProductAssemblyService
                 'status' => ProductAssemblyStatus::Completed,
                 'completed_by' => $userId,
                 'completed_at' => now(),
+                'cost_sheet_prices' => [
+                    'mrp' => $batch->bom->finishedProduct?->retail_price,
+                    'dp' => $batch->bom->finishedProduct?->wholesale_price,
+                ],
             ]);
 
             return $this->load($batch);
@@ -193,13 +202,14 @@ final class ProductAssemblyService
         $lines = [];
 
         foreach ($batch->consumptions as $line) {
-            $unitCost = $estimate ? $this->latestComponentCost($line, $batch) : (string) $line->unit_cost;
-            $totalCost = $estimate
-                ? $this->roundProduct((string) $line->base_quantity, $unitCost, 4)
-                : (string) $line->total_cost;
+            $cost = $estimate ? $this->estimateComponentCost($line, $batch) : [
+                'unit_cost' => (string) $line->unit_cost,
+                'total_cost' => (string) $line->total_cost,
+                'inherited_cost_breakdown' => $line->inherited_cost_breakdown,
+            ];
 
-            $lines[(int) $line->id] = ['unit_cost' => $unitCost, 'total_cost' => $totalCost];
-            $componentCost = bcadd($componentCost, $totalCost, 4);
+            $lines[(int) $line->id] = $cost;
+            $componentCost = bcadd($componentCost, $cost['total_cost'], 4);
         }
 
         $expenseCost = $this->sumExpenses($batch);
@@ -372,6 +382,8 @@ final class ProductAssemblyService
         foreach ($lines as $index => $line) {
             if (blank($line['production_expense_category_id'] ?? null)
                 && blank($line['amount'] ?? null)
+                && blank($line['unit_rate'] ?? null)
+                && blank($line['cost_quantity'] ?? null)
                 && blank($line['note'] ?? null)) {
                 continue;
             }
@@ -385,11 +397,35 @@ final class ProductAssemblyService
                 throw new InvalidProductAssemblyException('Expense line '.($index + 1).' has an unavailable category.');
             }
 
+            $basis = $line['allocation_basis'] ?? 'BATCH';
+            $unitRate = null;
+            $costQuantity = null;
+
+            switch ($basis) {
+                case 'PER_UNIT':
+                    $unitRate = $this->decimal($line['unit_rate'] ?? null, 6, false, 'Unit rate');
+                    $costQuantity = $this->decimal($line['cost_quantity'] ?? null, 6, false, 'Cost quantity');
+                    $amount = $this->roundProduct($unitRate, $costQuantity, 4);
+                    if (bccomp($amount, '0', 4) <= 0 || bccomp($amount, '9999999999999999.9999', 4) > 0) {
+                        throw new InvalidProductAssemblyException('The calculated line total is outside the supported amount range.');
+                    }
+                    break;
+                case 'BATCH':
+                    $amount = $this->decimal($line['amount'] ?? null, 4, false, 'Expense amount');
+                    break;
+                default:
+                    throw new InvalidProductAssemblyException('Choose a valid cost basis for expense line '.($index + 1).'.');
+            }
+
             $normalized[] = [
                 'production_expense_category_id' => $category->id,
+                'category_name' => $category->name,
+                'cost_sheet_group' => $category->costSheetGroup()->value,
                 'account_id' => null,
-                'amount' => $this->decimal($line['amount'] ?? null, 4, false, 'Expense amount'),
-                'allocation_basis' => 'BATCH',
+                'amount' => $amount,
+                'allocation_basis' => $basis,
+                'unit_rate' => $unitRate,
+                'cost_quantity' => $costQuantity,
                 'note' => $this->nullableText($line['note'] ?? null),
             ];
         }
@@ -421,22 +457,96 @@ final class ProductAssemblyService
         };
     }
 
-    private function latestComponentCost(object $line, ProductAssemblyBatch $batch): string
+    private function latestComponentMovement(ProductAssemblyConsumption $line, ProductAssemblyBatch $batch): ?StockMovement
     {
         $query = $line->raw_material_id !== null
             ? RawMaterialStockMovement::query()->where('raw_material_id', $line->raw_material_id)
             : PartStockMovement::query()->where('part_id', $line->part_id);
 
-        $cost = $query
+        return $query
             ->where('warehouse_id', $batch->input_warehouse_id)
             ->where('direction', StockDirection::In)
             ->whereDate('movement_at', '<=', $batch->assembly_date->toDateString())
             ->whereNotNull('unit_cost')
             ->orderByDesc('movement_at')
             ->orderByDesc('id')
-            ->value('unit_cost');
+            ->first();
+    }
 
-        return $cost === null ? '0.0000' : $this->decimal($cost, 4, true, 'Component unit cost');
+    private function estimateComponentCost(ProductAssemblyConsumption $line, ProductAssemblyBatch $batch): array
+    {
+        $movement = $this->latestComponentMovement($line, $batch);
+        $unitCost = (string) ($movement?->unit_cost ?? '0.0000');
+        $totalCost = $this->roundProduct((string) $line->base_quantity, $unitCost, 4);
+
+        return [
+            'unit_cost' => $unitCost,
+            'total_cost' => $totalCost,
+            'inherited_cost_breakdown' => $movement instanceof PartStockMovement
+                ? $this->inheritedPartCosts($movement, $totalCost, (string) $line->base_quantity)
+                : null,
+        ];
+    }
+
+    private function inheritedPartCosts(PartStockMovement $movement, string $componentTotal, string $quantity): ?array
+    {
+        if ($movement->movement_type !== StockMovementType::PartProductionOutput
+            || $movement->source_type !== 'part_production_batch'
+            || bccomp($quantity, '0', 6) <= 0) {
+            return null;
+        }
+
+        $partBatch = PartProductionBatch::query()
+            ->where('status', PartProductionStatus::Completed)
+            ->with(['consumptions.rawMaterial', 'expenses.category'])
+            ->find($movement->source_id);
+
+        if ($partBatch === null) {
+            return null;
+        }
+
+        $rows = [];
+        foreach ($partBatch->consumptions->sortBy('id') as $line) {
+            $rows[] = [
+                'kind' => 'MATERIAL',
+                'label' => $line->rawMaterial?->name ?? 'Raw material',
+                'batch_amount' => (string) $line->total_cost,
+            ];
+        }
+
+        foreach ($partBatch->expenses->sortBy('id') as $line) {
+            $rows[] = [
+                'kind' => 'PRODUCTION_COST',
+                'category_id' => $line->production_expense_category_id,
+                'group' => $line->cost_sheet_group ?? $line->category?->costSheetGroup()->value,
+                'label' => $line->category_name ?? $line->category?->name ?? 'Part production cost',
+                'note' => $line->note,
+                'batch_amount' => (string) $line->amount,
+            ];
+        }
+
+        $batchTotal = '0.0000';
+        foreach ($rows as $row) {
+            $batchTotal = bcadd($batchTotal, $row['batch_amount'], 4);
+        }
+
+        if (bccomp($batchTotal, '0', 4) <= 0) {
+            return null;
+        }
+
+        $runningBatchAmount = '0.0000';
+        $allocatedAmount = '0.0000';
+        foreach ($rows as &$row) {
+            // Round cumulative shares so the frozen lines reconcile to the existing stock cost.
+            $runningBatchAmount = bcadd($runningBatchAmount, $row['batch_amount'], 4);
+            $runningAllocation = $this->roundDivision(bcmul($componentTotal, $runningBatchAmount, 8), $batchTotal, 4);
+            $row['amount'] = bcsub($runningAllocation, $allocatedAmount, 4);
+            $row['unit_rate'] = $this->roundDivision($row['amount'], $quantity, 6);
+            $allocatedAmount = $runningAllocation;
+        }
+        unset($row);
+
+        return ['part_batch_no' => $partBatch->batch_no, 'rows' => $rows];
     }
 
     private function availableQuantity(ProductBomItem $item, int $warehouseId): string

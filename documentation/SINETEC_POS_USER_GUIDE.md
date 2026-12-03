@@ -22,6 +22,10 @@ Use the login address and account issued by your administrator. Staff accounts a
 
 The starting accounts and some cost categories may already be present from deployment. Confirm them before posting. Final Product barcodes and labels can be generated after the product master is ready.
 
+For variants, open **Finished Products → Add Product Family** and create the generic name once, for example `Holder`. Create or edit each Finished Product SKU and select `Holder` from the **Product Family / Generic Name** dropdown. Keep each SKU's own code, barcode, prices and Finished Product Recipe. Choose **Standalone product (no family)** for a product with no variants. Final Assembly adds stock only to the SKU selected by its recipe. In POS, click the family card and select an in-stock variant. A standalone card or a scanned SKU barcode goes straight to the cart.
+
+Use **Finished Products → Manage Families** to review family names and linked SKU counts. Choose **Rename** to change the family name for all linked SKUs at once.
+
 ## 3. Bring in opening balances
 
 1. **Inventory → Stock Operations → Opening Stock**. Select the branch, warehouse and opening date. Enter each item's quantity and cost, save Draft, approve and post. Reconcile the Stock Ledger and warehouse balances to the count sheet. Record opening quantity before normal movements for that item and warehouse.

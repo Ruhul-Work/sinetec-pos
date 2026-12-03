@@ -36,6 +36,9 @@
                     fn($line) => [
                         'production_expense_category_id' => $line->production_expense_category_id,
                         'amount' => $line->amount,
+                        'allocation_basis' => $line->allocation_basis,
+                        'unit_rate' => $line->unit_rate,
+                        'cost_quantity' => $line->cost_quantity,
                         'note' => $line->note,
                     ],
                 )
@@ -194,10 +197,13 @@
                 </button>
             </div>
             <div class="card-body">
-                <div id="expenseHeader" class="row g-2 fw-semibold text-sm mb-2">
-                    <div class="col-lg-5">Category</div>
-                    <div class="col-lg-2 text-end">Amount</div>
-                    <div class="col-lg-4">Note</div>
+                <div id="expenseHeader" class="row g-2 fw-semibold text-sm mb-2 production-expense-header">
+                    <div class="col-lg-3">Category</div>
+                    <div class="col-lg-2">Cost Basis</div>
+                    <div class="col-lg-1 text-end">Unit Rate</div>
+                    <div class="col-lg-1 text-end">Quantity</div>
+                    <div class="col-lg-2 text-end">Line Total</div>
+                    <div class="col-lg-2">Note</div>
                     <div class="col-lg-1 text-center">Action</div>
                 </div>
                 <div id="assemblyExpenses" class="d-grid gap-2"></div>
@@ -322,54 +328,116 @@
         }
 
         function addExpense(expense = {}) {
-            const index = expenseIndex++;
-            const options = ['<option value="">Select category</option>'].concat(
-                expenseCategories.map(category => {
-                    const selected = Number(expense.production_expense_category_id) === Number(category.id) ?
-                        'selected' :
-                        '';
+          const index = expenseIndex++;
+          const batchAmount = expense.allocation_basis === 'BATCH'
+            || (!expense.allocation_basis && Boolean(expense.amount));
+          const options = ['<option value="">Select category</option>'];
 
-                    return `<option value="${category.id}" ${selected}>${escapeHtml(category.text)}</option>`;
-                })
-            );
-            const row = $(`<div class="row g-2 align-items-center assembly-expense-row">
-      <div class="col-lg-5">
-        <select
-          name="expenses[${index}][production_expense_category_id]"
-          class="form-select form-select-sm js-s2"
-        >${options.join('')}</select>
-      </div>
-      <div class="col-lg-2">
-        <input
-          type="number"
-          name="expenses[${index}][amount]"
-          class="form-control form-control-sm text-end"
-          value="${escapeHtml(expense.amount || '')}"
-          min="0.0001"
-          step="0.0001"
-        >
-      </div>
-      <div class="col-lg-4">
-        <input
-          type="text"
-          name="expenses[${index}][note]"
-          class="form-control form-control-sm"
-          value="${escapeHtml(expense.note || '')}"
-          maxlength="1000"
-        >
-      </div>
-      <div class="col-lg-1 text-center">
-        <button
-          type="button"
-          class="btn p-0 w-32-px h-32-px rounded-circle d-inline-flex align-items-center justify-content-center bg-danger-focus text-danger-main remove-expense"
-        >
-          <iconify-icon icon="solar:trash-bin-minimalistic-outline"></iconify-icon>
-        </button>
-      </div>
-    </div>`);
-            $('#assemblyExpenses').append(row);
-            S2.auto(row);
-            toggleExpenses();
+          expenseCategories.forEach(function(category) {
+            const selected = Number(expense.production_expense_category_id) === Number(category.id)
+              ? ' selected'
+              : '';
+            options.push(`<option value="${category.id}"${selected}>${escapeHtml(category.text)}</option>`);
+          });
+
+          const row = $(`
+            <div class="row g-2 align-items-center production-expense-row assembly-expense-row">
+              <div class="col-lg-3">
+                <select
+                  name="expenses[${index}][production_expense_category_id]"
+                  class="form-select form-select-sm js-s2"
+                  aria-label="Category"
+                >${options.join('')}</select>
+              </div>
+              <div class="col-6 col-lg-2">
+                <select
+                  name="expenses[${index}][allocation_basis]"
+                  class="form-select form-select-sm js-assembly-expense-basis"
+                  aria-label="Cost basis"
+                >
+                  <option value="PER_UNIT">Per Output Unit</option>
+                  <option value="BATCH" ${batchAmount ? 'selected' : ''}>Batch Total</option>
+                </select>
+              </div>
+              <div class="col-6 col-lg-1">
+                <input
+                  type="number"
+                  name="expenses[${index}][unit_rate]"
+                  class="form-control form-control-sm text-end js-assembly-expense-rate"
+                  value="${escapeHtml(expense.unit_rate || '')}"
+                  min="0.000001"
+                  step="0.000001"
+                  placeholder="Unit Rate"
+                  aria-label="Rate per finished output unit"
+                >
+              </div>
+              <div class="col-6 col-lg-1">
+                <input
+                  type="number"
+                  name="expenses[${index}][cost_quantity]"
+                  class="form-control form-control-sm text-end js-assembly-expense-quantity"
+                  value="${escapeHtml(expense.cost_quantity || '')}"
+                  min="0.000001"
+                  step="0.000001"
+                  placeholder="Qty"
+                  aria-label="Cost quantity"
+                >
+              </div>
+              <div class="col-6 col-lg-2">
+                <input
+                  type="number"
+                  name="expenses[${index}][amount]"
+                  class="form-control form-control-sm text-end js-assembly-expense-amount"
+                  value="${batchAmount ? escapeHtml(expense.amount || '') : ''}"
+                  min="0.0001"
+                  step="0.0001"
+                  placeholder="0.00"
+                  aria-label="Batch amount"
+                >
+                <input type="text" class="form-control form-control-sm text-end js-assembly-expense-total"
+                  aria-label="Calculated line total" placeholder="0.0000" readonly>
+              </div>
+              <div class="col-10 col-lg-2">
+                <input
+                  type="text"
+                  name="expenses[${index}][note]"
+                  class="form-control form-control-sm"
+                  value="${escapeHtml(expense.note || '')}"
+                  maxlength="1000"
+                  placeholder="Optional allocation note"
+                  aria-label="Cost Note"
+                >
+              </div>
+              <div class="col-2 col-lg-1 text-center">
+                <button
+                  type="button"
+                  class="btn p-0 w-32-px h-32-px rounded-circle d-inline-flex align-items-center
+                    justify-content-center bg-danger-focus text-danger-main remove-assembly-expense"
+                  title="Remove cost"
+                >
+                  <iconify-icon icon="solar:trash-bin-minimalistic-outline"></iconify-icon>
+                </button>
+              </div>
+            </div>
+          `);
+
+          $('#assemblyExpenses').append(row);
+          S2.auto(row);
+          updateExpenseRow(row);
+          toggleExpenses();
+        }
+
+        function updateExpenseRow(row) {
+          const perUnit = row.find('.js-assembly-expense-basis').val() === 'PER_UNIT';
+          const rate = row.find('.js-assembly-expense-rate');
+          const quantity = row.find('.js-assembly-expense-quantity');
+          rate.add(quantity).prop('disabled', !perUnit);
+          row.find('.js-assembly-expense-amount').prop('disabled', perUnit).toggle(!perUnit);
+
+          const total = Number(rate.val()) * Number(quantity.val());
+          row.find('.js-assembly-expense-total')
+            .val(perUnit && total > 0 ? total.toFixed(4) : '')
+            .toggle(perUnit);
         }
 
         $('#loadBomPlan').on('click', loadPlan);
@@ -382,7 +450,12 @@
             });
         });
         $('#addExpense').on('click', () => addExpense());
-        $(document).on('click', '.remove-expense', function() {
+        $('#assemblyExpenses').on('change', '.js-assembly-expense-basis', function() {
+            updateExpenseRow($(this).closest('.assembly-expense-row'));
+        }).on('input', '.js-assembly-expense-rate, .js-assembly-expense-quantity', function() {
+            updateExpenseRow($(this).closest('.assembly-expense-row'));
+        });
+        $('#assemblyExpenses').on('click', '.remove-assembly-expense', function() {
             $(this).closest('.assembly-expense-row').remove();
             toggleExpenses();
         });

@@ -255,6 +255,9 @@
               <thead>
                 <tr>
                   <th>Category</th>
+                  <th>Cost Basis</th>
+                  <th class="text-end">Unit Rate</th>
+                  <th class="text-end">Quantity</th>
                   <th>Note</th>
                   <th class="text-end">Recorded Amount</th>
                 </tr>
@@ -262,20 +265,27 @@
               <tbody>
                 @forelse ($batch->expenses as $expense)
                   <tr>
-                    <td>{{ $expense->category?->name }}</td>
+                    <td>{{ $expense->category_name ?? $expense->category?->name }}</td>
+                    <td>{{ $expense->allocation_basis === 'PER_UNIT' ? 'Per Part' : 'Batch Total' }}</td>
+                    <td class="text-end">
+                      {{ $expense->unit_rate !== null ? rtrim(rtrim($expense->unit_rate, '0'), '.') : '—' }}
+                    </td>
+                    <td class="text-end">
+                      {{ $expense->cost_quantity !== null ? rtrim(rtrim($expense->cost_quantity, '0'), '.') : '—' }}
+                    </td>
                     <td>{{ $expense->note ?: '—' }}</td>
-                    <td class="text-end fw-semibold">{{ number_format((float) $expense->amount, 2) }}</td>
+                    <td class="text-end fw-semibold">{{ number_format((float) $expense->amount, 4) }}</td>
                   </tr>
                 @empty
                   <tr>
-                    <td colspan="3" class="text-center text-muted">No additional production cost was recorded.</td>
+                    <td colspan="6" class="text-center text-muted">No additional production cost was recorded.</td>
                   </tr>
                 @endforelse
               </tbody>
               <tfoot>
                 <tr>
-                  <th colspan="2" class="text-end">Recorded Direct Cost</th>
-                  <th class="text-end">{{ number_format($expenseCost, 2) }}</th>
+                  <th colspan="5" class="text-end">Recorded Direct Cost</th>
+                  <th class="text-end">{{ number_format($expenseCost, 4) }}</th>
                 </tr>
               </tfoot>
             </table>
