@@ -33,6 +33,7 @@ use App\Http\Controllers\backend\LoanRepaymentController;
 use App\Http\Controllers\backend\LowStockReportController;
 use App\Http\Controllers\backend\MaterialRequirementPlanController;
 use App\Http\Controllers\backend\MonthlyAssemblyReportController;
+use App\Http\Controllers\backend\AssemblyCostSheetReportController;
 use App\Http\Controllers\backend\MonthlyPartProductionReportController;
 use App\Http\Controllers\backend\MonthlyPurchaseReportController;
 use App\Http\Controllers\backend\MonthlyRateSheetController;
@@ -695,6 +696,12 @@ Route::middleware(['web', 'auth', 'perm', 'branchscope'])->group(function () {
         ->name('reporting.monthly-assembly.index');
     Route::post('reporting/monthly-assembly/list', [MonthlyAssemblyReportController::class, 'listAjax'])
         ->name('reporting.monthly-assembly.list.ajax');
+    Route::prefix('reporting/cost-sheets')->name('reporting.cost-sheets.')
+        ->controller(AssemblyCostSheetReportController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('list', 'listAjax')->name('list.ajax');
+            Route::get('{productAssembly}', 'show')->whereNumber('productAssembly')->name('show');
+        });
     Route::get('reporting/monthly-sales', [MonthlySalesReportController::class, 'index'])
         ->name('reporting.monthly-sales.index');
     Route::post('reporting/monthly-sales/list', [MonthlySalesReportController::class, 'listAjax'])

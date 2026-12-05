@@ -315,6 +315,12 @@
             <span class="text-muted">Recorded Other Cost</span>
             <strong>{{ number_format($expenseCost, 2) }}</strong>
           </div>
+          @if ($materialCostPreview['stock_cost'] !== $materialCostPreview['total_cost'])
+            <div class="d-flex justify-content-between gap-3 py-2 border-bottom">
+              <span class="text-muted">Stock Cost</span>
+              <strong>{{ number_format((float) $materialCostPreview['stock_cost'], 2) }}</strong>
+            </div>
+          @endif
           <div class="d-flex justify-content-between gap-3 py-3">
             <span class="fw-semibold">Estimated Total Batch Cost</span>
             <strong class="text-primary-600 text-lg">{{ number_format($totalCost, 2) }}</strong>
@@ -324,9 +330,9 @@
             <div class="d-flex align-items-center justify-content-between gap-3">
               <div>
                 <span class="text-muted text-sm d-block">
-                  Estimated Good Output Unit Cost
+                  Stock Cost per Good Output Unit
                 </span>
-                <small class="text-muted">Report-only batch cost ÷ good output quantity</small>
+                <small class="text-muted">Stock cost ÷ good output quantity</small>
               </div>
               @if ($goodOutputUnitCost !== null)
                 <strong class="text-primary-600 text-xl text-end">

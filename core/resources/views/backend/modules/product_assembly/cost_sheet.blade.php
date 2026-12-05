@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cost &amp; Pricing Sheet · {{ $batch->batch_no }}</title>
-  <link rel="stylesheet" href="{{ asset('theme/admin/assets/css/custom.css') }}?v=20261202.3">
+  <link rel="stylesheet" href="{{ asset('theme/admin/assets/css/custom.css') }}?v=20261203.3">
 </head>
 <body class="assembly-cost-sheet">
   @php
@@ -14,8 +14,26 @@
 
   <main>
     <nav class="cost-sheet-actions" aria-label="Report actions">
-      <a href="{{ route('production.product-assemblies.show', $batch) }}">Back to Assembly</a>
-      <button type="button" onclick="window.print()">Print Sheet</button>
+      <a href="{{ $backUrl ?? route('production.product-assemblies.show', $batch) }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="m12 19-7-7 7-7M5 12h14" />
+        </svg>
+        {{ isset($backUrl) ? 'Back to Cost Sheets' : 'Back to Assembly' }}
+      </a>
+      <div class="cost-sheet-output-actions">
+        <a href="{{ $downloadUrl }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+          </svg>
+          Download CSV
+        </a>
+        <button type="button" onclick="window.print()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1" />
+          </svg>
+          Print Sheet
+        </button>
+      </div>
     </nav>
 
     <header class="cost-sheet-header">
@@ -101,6 +119,10 @@
         <div>
           <dt>Production Cost Subtotal</dt>
           <dd>{{ $number($sheet['production_total']) }}</dd>
+        </div>
+        <div>
+          <dt>Stock Cost at Completion</dt>
+          <dd>{{ $number($sheet['stock_cost']) }}</dd>
         </div>
         <div>
           <dt>Grand Total Cost</dt>

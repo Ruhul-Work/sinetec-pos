@@ -3901,13 +3901,23 @@ html[data-theme="dark"] .gradient-deep-returns {
 
 .cost-sheet-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 0.75rem;
     margin-bottom: 1.25rem;
 }
 
+.cost-sheet-output-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
 .cost-sheet-actions a,
 .cost-sheet-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
     padding: 0.4rem 0.8rem;
     border: 1px solid #28616c;
     border-radius: 6px;
@@ -3916,6 +3926,11 @@ html[data-theme="dark"] .gradient-deep-returns {
     font: inherit;
     text-decoration: none;
     cursor: pointer;
+}
+
+.cost-sheet-actions svg {
+    width: 1rem;
+    height: 1rem;
 }
 
 .cost-sheet-actions button {
@@ -3973,13 +3988,16 @@ html[data-theme="dark"] .gradient-deep-returns {
     text-align: left;
 }
 
-.cost-sheet-table thead,
+.cost-sheet-table thead {
+    background: #e2eaf4;
+}
+
 .cost-sheet-subtotal {
     background: #f3f6fa;
 }
 
 .cost-sheet-section {
-    background: #e2f1f2;
+    background: #c9e5e7;
 }
 
 .cost-sheet-table small {
@@ -4041,6 +4059,12 @@ html[data-theme="dark"] .gradient-deep-returns {
 
     .cost-sheet-table-wrap {
         overflow: visible;
+    }
+
+    /* Preserve header and section fills in browser-generated PDFs. */
+    .cost-sheet-table {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
     }
 
     .cost-sheet-table tr,

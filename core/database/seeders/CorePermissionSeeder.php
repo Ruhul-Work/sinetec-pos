@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Route;
 
 class CorePermissionSeeder extends Seeder
 {
-    public function run(): void
+    public function run(?string $permissionKey = null): void
     {
         $catalogue = [
             ['key' => 'core.users', 'name' => 'Users', 'module' => 'Access', 'prefixes' => ['usermanage.']],
@@ -61,6 +61,7 @@ class CorePermissionSeeder extends Seeder
             ['key' => 'reporting.monthly_stock', 'name' => 'Monthly Stock Report', 'module' => 'Reporting', 'prefixes' => ['reporting.monthly-stock.']],
             ['key' => 'reporting.monthly_part_production', 'name' => 'Monthly Part Production Report', 'module' => 'Reporting', 'prefixes' => ['reporting.monthly-part-production.']],
             ['key' => 'reporting.monthly_assembly', 'name' => 'Monthly Assembly Report', 'module' => 'Reporting', 'prefixes' => ['reporting.monthly-assembly.']],
+            ['key' => 'reporting.cost_sheets', 'name' => 'Cost & Pricing Sheets', 'module' => 'Reporting', 'prefixes' => ['reporting.cost-sheets.']],
             ['key' => 'reporting.monthly_sales', 'name' => 'Monthly Sales Report', 'module' => 'Reporting', 'prefixes' => ['reporting.monthly-sales.']],
             ['key' => 'planning.demand_plans', 'name' => 'Demand Plans', 'module' => 'Supply Planning', 'prefixes' => ['planning.demand-plans.']],
             ['key' => 'planning.material_requirement_plans', 'name' => 'Material Requirements Planning', 'module' => 'Supply Planning', 'prefixes' => ['planning.material-requirement-plans.']],
@@ -95,6 +96,10 @@ class CorePermissionSeeder extends Seeder
             ['key' => 'finance.account_ledger', 'name' => 'Account Ledger', 'module' => 'Finance', 'prefixes' => ['finance.account-ledger.']],
             ['key' => 'finance.trial_balance', 'name' => 'Trial Balance', 'module' => 'Finance', 'prefixes' => ['finance.trial-balance.']],
         ];
+
+        if ($permissionKey !== null) {
+            $catalogue = array_filter($catalogue, fn (array $definition): bool => $definition['key'] === $permissionKey);
+        }
 
         $protectedRoutes = collect(Route::getRoutes())
             ->filter(fn ($route) => $route->getName() && in_array('perm', $route->gatherMiddleware(), true))

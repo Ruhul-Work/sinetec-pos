@@ -32,6 +32,7 @@ class PartProductionBatch extends Model
         'created_by',
         'completed_by',
         'completed_at',
+        'excludes_non_production_overhead',
     ];
 
     protected function casts(): array
@@ -44,6 +45,7 @@ class PartProductionBatch extends Model
             'qc_status' => ProductionQcStatus::class,
             'status' => PartProductionStatus::class,
             'completed_at' => 'datetime',
+            'excludes_non_production_overhead' => 'boolean',
         ];
     }
 

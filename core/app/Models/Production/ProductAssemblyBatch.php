@@ -30,6 +30,7 @@ class ProductAssemblyBatch extends Model
         'completed_by',
         'completed_at',
         'cost_sheet_prices',
+        'excludes_non_production_overhead',
     ];
 
     protected function casts(): array
@@ -43,6 +44,7 @@ class ProductAssemblyBatch extends Model
             'status' => ProductAssemblyStatus::class,
             'completed_at' => 'datetime',
             'cost_sheet_prices' => 'array',
+            'excludes_non_production_overhead' => 'boolean',
         ];
     }
 

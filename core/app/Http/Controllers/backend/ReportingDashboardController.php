@@ -129,6 +129,15 @@ class ReportingDashboardController extends Controller
                 'wash' => '#ebfaef',
             ],
             [
+                'title' => 'Cost & Pricing Sheets',
+                'description' => 'Find and print costing sheets for completed Final Assembly batches.',
+                'route' => 'reporting.cost-sheets.index',
+                'permission' => 'reporting.cost-sheets.index',
+                'icon' => 'mdi:file-chart-outline',
+                'tone' => 'primary',
+                'wash' => '#edf8ff',
+            ],
+            [
                 'title' => 'Monthly Sales Report',
                 'description' => 'Review posted POS/Wholesale sales, returns and customer collections.',
                 'route' => 'reporting.monthly-sales.index',

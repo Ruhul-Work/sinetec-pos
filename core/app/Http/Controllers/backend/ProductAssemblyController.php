@@ -20,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProductAssemblyController extends Controller
 {
@@ -156,16 +157,22 @@ class ProductAssemblyController extends Controller
             ->with('success', 'Assembly Draft created. No stock was changed.');
     }
 
-    public function show(Request $request, int $productAssembly, AssemblyCostSheetService $costSheets): View
+    public function show(Request $request, int $productAssembly, AssemblyCostSheetService $costSheets): View|StreamedResponse
     {
         $batch = $this->record($productAssembly);
 
         if ($request->boolean('cost_sheet')) {
             abort_unless($batch->status === ProductAssemblyStatus::Completed, 404);
 
+            $downloadParams = ['productAssembly' => $batch->id, 'cost_sheet' => 1, 'download' => 'csv'];
+            if ($request->query('download') === 'csv') {
+                return $costSheets->downloadCsv($batch);
+            }
+
             return view('backend.modules.product_assembly.cost_sheet', [
                 'batch' => $batch,
                 'sheet' => $costSheets->build($batch),
+                'downloadUrl' => route('production.product-assemblies.show', $downloadParams),
             ]);
         }
 

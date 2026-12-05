@@ -190,7 +190,7 @@
     <div class="card mb-24">
       <div class="card-header">
         <h5 class="card-title mb-0">Inherited Part Production Expenses</h5>
-        <small class="text-muted">Read-only expenses already included in Component Cost.</small>
+        <small class="text-muted">Read-only expenses from the Part source batch.</small>
       </div>
       <div class="card-body table-responsive">
         <table class="table bordered-table align-middle mb-0">
@@ -214,6 +214,9 @@
                   </td>
                   <td>
                     {{ $row['label'] }}
+                    @if ($row['pricing_only'] ?? false)
+                      <small class="d-block text-muted">Pricing only</small>
+                    @endif
                     @if (filled($row['note'] ?? null))
                       <small class="d-block text-muted">{{ $row['note'] }}</small>
                     @endif
@@ -283,6 +286,18 @@
             <span>Recorded Assembly Costs</span>
             <strong>{{ number_format((float) $costPreview['expense_cost'], 2) }}</strong>
           </div>
+          @if (bccomp($costPreview['inherited_overhead'], '0', 4) > 0)
+            <div class="d-flex justify-content-between gap-2 py-2 border-bottom">
+              <span>Inherited Pricing Overhead</span>
+              <strong>{{ number_format((float) $costPreview['inherited_overhead'], 2) }}</strong>
+            </div>
+          @endif
+          @if ($costPreview['stock_cost'] !== $costPreview['total_cost'])
+            <div class="d-flex justify-content-between gap-2 py-2 border-bottom">
+              <span>Stock Cost</span>
+              <strong>{{ number_format((float) $costPreview['stock_cost'], 2) }}</strong>
+            </div>
+          @endif
           <div class="d-flex justify-content-between py-3">
             <span class="fw-semibold">{{ $completed ? 'Batch Cost' : 'Estimated Batch Cost' }}</span>
             <strong class="text-primary-600 text-lg">
@@ -290,7 +305,7 @@
             </strong>
           </div>
           <div class="production-output-unit-cost p-16 radius-8 d-flex justify-content-between">
-            <span>Good Output Unit Cost</span>
+            <span>Stock Cost per Good Output Unit</span>
             <strong>
               {{ $costPreview['good_output_unit_cost'] === null
                   ? 'Pending QC'

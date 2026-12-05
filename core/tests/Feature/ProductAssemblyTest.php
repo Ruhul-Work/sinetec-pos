@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\Production\ProductAssemblyStatus;
 use App\Exceptions\Inventory\InsufficientStockException;
+use App\Http\Controllers\backend\AssemblyCostSheetReportController;
 use App\Http\Controllers\backend\ProductAssemblyController;
 use App\Models\backend\Branch;
 use App\Models\backend\FinishedProduct;
@@ -14,6 +15,7 @@ use App\Models\backend\PartCategory;
 use App\Models\backend\RawMaterial;
 use App\Models\backend\RawMaterialCategory;
 use App\Models\backend\Unit;
+use App\Models\backend\User;
 use App\Models\backend\Warehouse;
 use App\Models\Inventory\PartStockBalance;
 use App\Models\Inventory\PartStockMovement;
@@ -28,6 +30,7 @@ use App\Services\Production\ProductAssemblyService;
 use Database\Seeders\ProductionFoundationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class ProductAssemblyTest extends TestCase
@@ -100,6 +103,12 @@ class ProductAssemblyTest extends TestCase
         $setup['product']->update(['retail_price' => '8', 'wholesale_price' => '6']);
         $labour = ProductionExpenseCategory::query()->where('code', 'DIRECT_LABOUR')->firstOrFail();
         $power = ProductionExpenseCategory::query()->where('code', 'PRODUCTION_POWER')->firstOrFail();
+        $marketing = ProductionExpenseCategory::query()->create([
+            'code' => 'MARKETING',
+            'name' => 'Marketing',
+            'is_active' => true,
+            'cost_sheet_group' => 'NON_PRODUCTION_OVERHEAD',
+        ]);
         $inventorySource = [
             'branch_id' => $setup['branch']->id,
             'warehouse_id' => $setup['warehouse']->id,
@@ -155,8 +164,19 @@ class ProductAssemblyTest extends TestCase
                 'unit_rate' => '0.2',
                 'cost_quantity' => '3',
             ],
+            [
+                'production_expense_category_id' => $marketing->id,
+                'amount' => '2',
+            ],
         ], null);
-        $partService->complete($partBatch, null);
+        $completedPart = $partService->complete($partBatch, null);
+        $this->assertSame('9.6000', $partService->materialCostPreview($completedPart)['stock_cost']);
+        $this->assertDatabaseHas('part_stock_movements', [
+            'source_type' => 'part_production_batch',
+            'source_id' => $partBatch->id,
+            'direction' => 'IN',
+            'unit_cost' => 4.8,
+        ]);
         $service = app(ProductAssemblyService::class);
         $batch = $service->createDraft($this->header($setup, '2', '2'), $this->consumptions($setup, '2', '1'), [[
             'production_expense_category_id' => $labour->id,
@@ -165,16 +185,20 @@ class ProductAssemblyTest extends TestCase
             'cost_quantity' => '2',
             'amount' => '99',
             'note' => 'Fitting',
+        ], [
+            'production_expense_category_id' => $marketing->id,
+            'amount' => '3',
         ]], null);
 
         $partLine = $batch->consumptions->firstWhere('part_id', $setup['part']->id);
         $preview = $service->costPreview($batch);
         $breakdown = $preview['lines'][$partLine->id]['inherited_cost_breakdown'];
         $this->assertSame($partBatch->batch_no, $breakdown['part_batch_no']);
-        $this->assertSame(['3.0000', '1.5000', '0.3000'], array_column($breakdown['rows'], 'amount'));
+        $this->assertSame(['3.0000', '1.5000', '0.3000', '1.0000'], array_column($breakdown['rows'], 'amount'));
         $this->assertSame('Molding', $breakdown['rows'][1]['note']);
         $this->assertSame('8.8000', $preview['component_cost']);
-        $this->assertSame('1.0000', $preview['expense_cost']);
+        $this->assertSame('4.0000', $preview['expense_cost']);
+        $this->assertSame('1.0000', $preview['inherited_overhead']);
 
         $completed = $service->complete($batch, null);
         $labour->update(['name' => 'Renamed labour']);
@@ -190,9 +214,16 @@ class ProductAssemblyTest extends TestCase
 
         $frozen = $service->costPreview($completed->fresh());
         $this->assertSame($breakdown, $frozen['lines'][$partLine->id]['inherited_cost_breakdown']);
-        $this->assertSame('Direct Labour', $completed->expenses()->sole()->category_name);
-        $this->assertSame('9.8000', $frozen['total_cost']);
+        $this->assertSame('Direct Labour', $completed->expenses()->where('production_expense_category_id', $labour->id)->sole()->category_name);
+        $this->assertSame('13.8000', $frozen['total_cost']);
+        $this->assertSame('9.8000', $frozen['stock_cost']);
         $this->assertSame('4.9000', $frozen['good_output_unit_cost']);
+        $this->assertDatabaseHas('finished_product_stock_movements', [
+            'source_type' => 'product_assembly_batch',
+            'source_id' => $batch->id,
+            'direction' => 'IN',
+            'unit_cost' => 4.9,
+        ]);
         $this->assertDatabaseCount('journal_entries', 0);
 
         $costSheets = app(AssemblyCostSheetService::class);
@@ -207,9 +238,38 @@ class ProductAssemblyTest extends TestCase
         $this->assertSame('0.3000', $sheet['sections']['VARIABLE_OVERHEAD']['total']);
         $this->assertSame($frozen['total_cost'], $sheet['total']);
         $this->assertSame('12.0000', $sheet['dp_total']);
-        $this->assertSame('2.2000', $sheet['net_gain']);
+        $this->assertSame('4.0000', $sheet['sections']['NON_PRODUCTION_OVERHEAD']['total']);
+        $this->assertSame('-1.8000', $sheet['net_gain']);
         $this->assertFalse($sheet['uses_current_prices']);
         $this->assertStringContainsString('Molding', $report->render());
+
+        $register = app(AssemblyCostSheetReportController::class);
+        $operator = new User(['branch_id' => $setup['branch']->id]);
+        $request = Request::create('/cost-sheets/list', 'POST', ['search' => ['value' => 'FG-001']]);
+        $request->setUserResolver(fn () => $operator);
+        $rows = $register->listAjax($request)->getData(true);
+        $this->assertSame(1, $rows['iTotalDisplayRecords']);
+        $this->assertSame($completed->id, $rows['aaData'][0][0]);
+        $this->assertStringContainsString($completed->batch_no, $rows['aaData'][0][1]);
+        $this->assertStringContainsString('mdi:eye-outline', $rows['aaData'][0][6]);
+        $request->merge(['finished_product_id' => $setup['product']->id, 'output_warehouse_id' => $setup['warehouse']->id]);
+        $this->assertSame(1, $register->listAjax($request)->getData(true)['iTotalDisplayRecords']);
+        $request->merge(['output_warehouse_id' => $setup['warehouse']->id + 1]);
+        $this->assertSame(0, $register->listAjax($request)->getData(true)['iTotalDisplayRecords']);
+        $request->merge(['output_warehouse_id' => $setup['warehouse']->id]);
+        $this->assertSame($sheet, $register->show($request, $completed->id, $costSheets)->getData()['sheet']);
+
+        $download = Request::create('/reporting/cost-sheets/'.$completed->id.'?download=csv');
+        $download->setUserResolver(fn () => $operator);
+        $csv = TestResponse::fromBaseResponse($register->show($download, $completed->id, $costSheets));
+        $csv->assertDownload('cost-pricing-'.$completed->batch_no.'.csv');
+        $csvContent = $csv->streamedContent();
+        $this->assertStringContainsString('"Grand Total Cost",13.8000', $csvContent);
+        $this->assertStringContainsString('"Estimated Gain at DP",-1.8000', $csvContent);
+
+        $operator->branch_id = $setup['branch']->id + 1;
+        $request->merge(['branch_id' => $setup['branch']->id]);
+        $this->assertSame(0, $register->listAjax($request)->getData(true)['iTotalDisplayRecords']);
     }
 
     public function test_part_shortage_rolls_back_raw_material_consumption_and_output(): void

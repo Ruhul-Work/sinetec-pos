@@ -5,6 +5,7 @@ namespace App\Services\Production;
 use App\Data\Inventory\StockPostingData;
 use App\Enums\Inventory\StockDirection;
 use App\Enums\Inventory\StockMovementType;
+use App\Enums\Production\CostSheetGroup;
 use App\Enums\Production\PartProductionStatus;
 use App\Enums\Production\ProductionQcStatus;
 use App\Exceptions\Production\InvalidPartProductionException;
@@ -148,11 +149,11 @@ final class PartProductionService
                 ));
             }
 
-            $expenseCost = $this->sumExpenses($batch);
-            $totalCost = bcadd($materialCost, $expenseCost, 4);
+            $expenseCost = $this->sumExpenses($batch, excludeNonProduction: true);
+            $stockCost = bcadd($materialCost, $expenseCost, 4);
 
             if (bccomp((string) $batch->good_quantity, '0', 6) > 0) {
-                $outputUnitCost = $this->roundDivision($totalCost, (string) $batch->good_quantity, 4);
+                $outputUnitCost = $this->roundDivision($stockCost, (string) $batch->good_quantity, 4);
 
                 $this->partStock->post(new StockPostingData(
                     itemId: (int) $batch->bom->part_id,
@@ -176,6 +177,7 @@ final class PartProductionService
                 'status' => PartProductionStatus::Completed,
                 'completed_by' => $userId,
                 'completed_at' => now(),
+                'excludes_non_production_overhead' => true,
             ]);
 
             return $this->load($batch);
@@ -189,6 +191,7 @@ final class PartProductionService
      *     expense_cost: string,
      *     total_cost: string,
      *     good_output_unit_cost: string|null,
+     *     stock_cost: string,
      *     lines: array<int, array{unit_cost: string, total_cost: string}>
      * }
      */
@@ -221,8 +224,11 @@ final class PartProductionService
         $batch->loadMissing('expenses');
         $expenseCost = $this->sumExpenses($batch);
         $totalCost = bcadd($materialCost, $expenseCost, 4);
+        $stockCost = $isEstimate || $batch->excludes_non_production_overhead
+            ? bcadd($materialCost, $this->sumExpenses($batch, excludeNonProduction: true), 4)
+            : $totalCost;
         $goodOutputUnitCost = bccomp((string) $batch->good_quantity, '0', 6) > 0
-            ? $this->roundDivision($totalCost, (string) $batch->good_quantity, 4)
+            ? $this->roundDivision($stockCost, (string) $batch->good_quantity, 4)
             : null;
 
         return [
@@ -230,6 +236,7 @@ final class PartProductionService
             'material_cost' => $materialCost,
             'expense_cost' => $expenseCost,
             'total_cost' => $totalCost,
+            'stock_cost' => $stockCost,
             'good_output_unit_cost' => $goodOutputUnitCost,
             'lines' => $lines,
         ];
@@ -468,11 +475,15 @@ final class PartProductionService
         }
     }
 
-    private function sumExpenses(PartProductionBatch $batch): string
+    private function sumExpenses(PartProductionBatch $batch, bool $excludeNonProduction = false): string
     {
         $total = '0.0000';
 
         foreach ($batch->expenses as $expense) {
+            if ($excludeNonProduction && $expense->cost_sheet_group === CostSheetGroup::NonProductionOverhead->value) {
+                continue;
+            }
+
             $total = bcadd($total, (string) $expense->amount, 4);
         }
 

@@ -507,3 +507,34 @@ project: Sinetec POS
 2. Reviewed the company's 12-piece Cost & Pricing Sheet and clarified line-level unit rates, required quantities, and finished-product cost per piece.
 3. Confirmed that Main Body and Coin Molding costs carry forward from Part Production as read-only lines. Coin Fitting and Main Body Fitting + Packing costs are entered during Final Assembly.
 4. Agreed to track Part Production electricity separately and show material, labour, and overhead breakdowns in one report without double-counting or creating Finance journals. Costing implementation is pending.
+
+---
+
+## Date: 2026-12-02
+
+**ID:** BFT4
+
+project: Sinetec POS
+
+1. Added per-unit and batch-total cost entry to Part Production, including a separate electricity line. Verified the unit cost on a partially passed batch.
+2. Added per-unit costing to Final Assembly and saved inherited Part expense breakdowns with completed batches. Separated read-only Part expenses from Assembly's own costs on the details page.
+3. Built the printable Cost & Pricing Sheet with material, labour and overhead sections, per-unit cost, MRP, DP and estimated gain.
+4. Polished the sheet with bold section totals, three-decimal display and a compact, right-aligned Totals and Pricing card.
+5. Applied the costing migrations to local MySQL, ran focused tests and reconciled a completed assembly sheet against the batch total.
+
+---
+
+## Date: 2026-12-03
+
+**ID:** BFT4
+
+project: Sinetec POS
+
+1. Reviewed how Fixed Production Overhead, Non-Production Overhead and Unclassified Production Costs are entered and displayed. — approx. 15 min
+2. Separated Non-Production Overhead from stock unit cost for new Part Production and Final Assembly batches while keeping it in pricing and margin calculations. Applied the local MySQL migration and tested the cost allocation. — approx. 1 hour 15 min
+3. Added a branch-scoped Cost & Pricing Sheets report for completed assembly batches with batch, product and SKU search. Mapped report permissions and verified that a local batch opened from Reporting. — approx. 1 hour
+4. Matched the report layout to Monthly Assembly Report, split filters and results into separate cards, corrected the serial and batch columns, and added warehouse and finished product filters. — approx. 40 min
+5. Added CSV download for the full cost breakdown and pricing totals, added an eye icon to View Sheet, and verified the export with focused tests. — approx. 35 min
+6. Added Back and Print icons, deepened table header colours, and updated the print stylesheet to preserve those colours in PDFs. — approx. 15 min
+
+**Total:** Approx. 4 hours

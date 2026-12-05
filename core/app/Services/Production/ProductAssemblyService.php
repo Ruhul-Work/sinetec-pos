@@ -5,6 +5,7 @@ namespace App\Services\Production;
 use App\Data\Inventory\StockPostingData;
 use App\Enums\Inventory\StockDirection;
 use App\Enums\Inventory\StockMovementType;
+use App\Enums\Production\CostSheetGroup;
 use App\Enums\Production\PartProductionStatus;
 use App\Enums\Production\ProductAssemblyStatus;
 use App\Enums\Production\ProductionQcStatus;
@@ -156,10 +157,10 @@ final class ProductAssemblyService
                 }
             }
 
-            $totalCost = bcadd($componentCost, $this->sumExpenses($batch), 4);
+            $stockCost = bcadd($componentCost, $this->sumExpenses($batch, excludeNonProduction: true), 4);
 
             if (bccomp((string) $batch->good_quantity, '0', 6) > 0) {
-                $outputUnitCost = $this->roundDivision($totalCost, (string) $batch->good_quantity, 4);
+                $outputUnitCost = $this->roundDivision($stockCost, (string) $batch->good_quantity, 4);
 
                 $this->finishedProductStock->post(new StockPostingData(
                     itemId: (int) $batch->bom->finished_product_id,
@@ -183,6 +184,7 @@ final class ProductAssemblyService
                 'status' => ProductAssemblyStatus::Completed,
                 'completed_by' => $userId,
                 'completed_at' => now(),
+                'excludes_non_production_overhead' => true,
                 'cost_sheet_prices' => [
                     'mrp' => $batch->bom->finishedProduct?->retail_price,
                     'dp' => $batch->bom->finishedProduct?->wholesale_price,
@@ -199,6 +201,7 @@ final class ProductAssemblyService
         $batch->loadMissing(['consumptions', 'expenses']);
         $estimate = $batch->status === ProductAssemblyStatus::Draft;
         $componentCost = '0.0000';
+        $inheritedOverhead = '0.0000';
         $lines = [];
 
         foreach ($batch->consumptions as $line) {
@@ -210,19 +213,29 @@ final class ProductAssemblyService
 
             $lines[(int) $line->id] = $cost;
             $componentCost = bcadd($componentCost, $cost['total_cost'], 4);
+            foreach ($cost['inherited_cost_breakdown']['rows'] ?? [] as $row) {
+                if ($row['pricing_only'] ?? false) {
+                    $inheritedOverhead = bcadd($inheritedOverhead, $row['amount'], 4);
+                }
+            }
         }
 
         $expenseCost = $this->sumExpenses($batch);
-        $totalCost = bcadd($componentCost, $expenseCost, 4);
+        $totalCost = bcadd(bcadd($componentCost, $expenseCost, 4), $inheritedOverhead, 4);
+        $stockCost = $estimate || $batch->excludes_non_production_overhead
+            ? bcadd($componentCost, $this->sumExpenses($batch, excludeNonProduction: true), 4)
+            : $totalCost;
         $unitCost = bccomp((string) $batch->good_quantity, '0', 6) > 0
-            ? $this->roundDivision($totalCost, (string) $batch->good_quantity, 4)
+            ? $this->roundDivision($stockCost, (string) $batch->good_quantity, 4)
             : null;
 
         return [
             'is_estimate' => $estimate,
             'component_cost' => $componentCost,
             'expense_cost' => $expenseCost,
+            'inherited_overhead' => $inheritedOverhead,
             'total_cost' => $totalCost,
+            'stock_cost' => $stockCost,
             'good_output_unit_cost' => $unitCost,
             'lines' => $lines,
         ];
@@ -515,10 +528,13 @@ final class ProductAssemblyService
         }
 
         foreach ($partBatch->expenses->sortBy('id') as $line) {
+            $group = $line->cost_sheet_group ?? $line->category?->costSheetGroup()->value;
             $rows[] = [
                 'kind' => 'PRODUCTION_COST',
                 'category_id' => $line->production_expense_category_id,
-                'group' => $line->cost_sheet_group ?? $line->category?->costSheetGroup()->value,
+                'group' => $group,
+                'pricing_only' => $partBatch->excludes_non_production_overhead
+                    && $line->cost_sheet_group === CostSheetGroup::NonProductionOverhead->value,
                 'label' => $line->category_name ?? $line->category?->name ?? 'Part production cost',
                 'note' => $line->note,
                 'batch_amount' => (string) $line->amount,
@@ -527,19 +543,30 @@ final class ProductAssemblyService
 
         $batchTotal = '0.0000';
         foreach ($rows as $row) {
-            $batchTotal = bcadd($batchTotal, $row['batch_amount'], 4);
+            if (! ($row['pricing_only'] ?? false)) {
+                $batchTotal = bcadd($batchTotal, $row['batch_amount'], 4);
+            }
         }
 
-        if (bccomp($batchTotal, '0', 4) <= 0) {
+        if ($rows === [] || bccomp((string) $partBatch->good_quantity, '0', 6) <= 0) {
             return null;
         }
 
         $runningBatchAmount = '0.0000';
         $allocatedAmount = '0.0000';
         foreach ($rows as &$row) {
+            if ($row['pricing_only'] ?? false) {
+                $row['amount'] = $this->roundDivision(bcmul($quantity, $row['batch_amount'], 10), (string) $partBatch->good_quantity, 4);
+                $row['unit_rate'] = $this->roundDivision($row['amount'], $quantity, 6);
+
+                continue;
+            }
+
             // Round cumulative shares so the frozen lines reconcile to the existing stock cost.
             $runningBatchAmount = bcadd($runningBatchAmount, $row['batch_amount'], 4);
-            $runningAllocation = $this->roundDivision(bcmul($componentTotal, $runningBatchAmount, 8), $batchTotal, 4);
+            $runningAllocation = bccomp($batchTotal, '0', 4) > 0
+                ? $this->roundDivision(bcmul($componentTotal, $runningBatchAmount, 8), $batchTotal, 4)
+                : '0.0000';
             $row['amount'] = bcsub($runningAllocation, $allocatedAmount, 4);
             $row['unit_rate'] = $this->roundDivision($row['amount'], $quantity, 6);
             $allocatedAmount = $runningAllocation;
@@ -571,10 +598,14 @@ final class ProductAssemblyService
         return $this->roundDecimal(bcmul($quantity, $factor, 12), 6);
     }
 
-    private function sumExpenses(ProductAssemblyBatch $batch): string
+    private function sumExpenses(ProductAssemblyBatch $batch, bool $excludeNonProduction = false): string
     {
         $total = '0.0000';
         foreach ($batch->expenses as $expense) {
+            if ($excludeNonProduction && $expense->cost_sheet_group === CostSheetGroup::NonProductionOverhead->value) {
+                continue;
+            }
+
             $total = bcadd($total, (string) $expense->amount, 4);
         }
 

@@ -5,9 +5,12 @@ namespace App\Services\Production;
 use App\Enums\Production\CostSheetGroup;
 use App\Models\Production\ProductAssemblyBatch;
 use App\Models\Production\ProductionExpenseCategory;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class AssemblyCostSheetService
 {
+    public function __construct(private readonly ProductAssemblyService $assemblies) {}
+
     public function build(ProductAssemblyBatch $batch): array
     {
         $batch->loadMissing([
@@ -91,6 +94,7 @@ final class AssemblyCostSheetService
         return [
             'sections' => $sections,
             'production_total' => bcsub($total, $sections[CostSheetGroup::NonProductionOverhead->value]['total'], 4),
+            'stock_cost' => $this->assemblies->costPreview($batch)['stock_cost'],
             'total' => $total,
             'output_unit' => $outputUnit,
             'cost_per_unit' => $hasOutput ? bcdiv($total, $goodQuantity, 8) : null,
@@ -101,6 +105,70 @@ final class AssemblyCostSheetService
             'net_gain' => $gain,
             'net_gain_percent' => $gain !== null && bccomp($dpTotal, '0', 4) > 0 ? bcdiv(bcmul($gain, '100', 4), $dpTotal, 6) : null,
         ];
+    }
+
+    public function downloadCsv(ProductAssemblyBatch $batch): StreamedResponse
+    {
+        $sheet = $this->build($batch);
+        $product = $batch->bom?->finishedProduct;
+        $filename = 'cost-pricing-'.preg_replace('/[^a-zA-Z0-9_-]/', '-', $batch->batch_no).'.csv';
+
+        return response()->streamDownload(function () use ($batch, $sheet, $product): void {
+            $output = fopen('php://output', 'wb');
+            fwrite($output, "\xEF\xBB\xBF");
+            $write = static fn (array $row) => fputcsv($output, $row, ',', '"', '');
+
+            $write(['Cost & Pricing Sheet', 'BDT']);
+            $write(['Assembly Batch', $this->csvText($batch->batch_no)]);
+            $write(['Product', $this->csvText($product?->name)]);
+            $write(['Product SKU', $this->csvText($product?->product_code)]);
+            $write(['Recipe Version', $this->csvText($batch->bom?->version)]);
+            $write(['Branch', $this->csvText($batch->branch?->name)]);
+            $write(['Assembly Date', $batch->assembly_date->toDateString()]);
+            $write(['Good Output', $batch->good_quantity, $this->csvText($sheet['output_unit'])]);
+            $write([]);
+            $write(['Section', 'Item or Cost', 'Source', 'Note', 'Unit', 'Unit Cost', 'Quantity', 'Amount']);
+
+            foreach ($sheet['sections'] as $section) {
+                foreach ($section['rows'] as $row) {
+                    $write([
+                        $section['label'],
+                        $this->csvText($row['label']),
+                        $this->csvText($row['source']),
+                        $this->csvText($row['note'] ?? null),
+                        $this->csvText($row['unit']),
+                        $row['rate'],
+                        $row['quantity'],
+                        $row['amount'],
+                    ]);
+                }
+                $write([$section['label'], 'Section Total', '', '', '', '', '', $section['total']]);
+            }
+
+            $write([]);
+            $write(['Totals and Pricing']);
+            $write(['Production Cost Subtotal', $sheet['production_total']]);
+            $write(['Stock Cost at Completion', $sheet['stock_cost']]);
+            $write(['Grand Total Cost', $sheet['total']]);
+            $write(['Cost per Good Output Unit', $sheet['cost_per_unit']]);
+            $write(['MRP per Unit', $sheet['prices']['mrp']]);
+            $write(['MRP for Good Output', $sheet['mrp_total']]);
+            $write(['DP per Unit', $sheet['prices']['dp']]);
+            $write(['DP for Good Output', $sheet['dp_total']]);
+            $write(['Estimated Gain at DP', $sheet['net_gain']]);
+            $write(['Estimated Gain Margin (%)', $sheet['net_gain_percent']]);
+            if ($sheet['uses_current_prices']) {
+                $write(['Pricing Source', 'Current product prices']);
+            }
+            fclose($output);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    private function csvText(?string $value): string
+    {
+        $text = $value ?? '';
+
+        return preg_match('/^[\x00-\x20]*[=+@-]|^[\t\r\n]/', $text) ? "'".$text : $text;
     }
 
     private function addRow(array &$sections, CostSheetGroup $group, array $row): void
