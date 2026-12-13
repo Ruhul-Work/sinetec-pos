@@ -538,3 +538,17 @@ project: Sinetec POS
 6. Added Back and Print icons, deepened table header colours, and updated the print stylesheet to preserve those colours in PDFs. — approx. 15 min
 
 **Total:** Approx. 4 hours
+
+---
+
+## Date: 2026-12-07
+
+**ID:** BFT4
+
+project: Sinetec POS
+
+1. Added Model, Type and Color master data with permission-controlled add and rename actions. Applied the local MySQL migration and permission mapping.
+2. Added optional Model, Type and Color dropdowns to the Finished Product form so attributes can be assigned per SKU.
+3. Moved Product Attributes to the shared Ajax DataTable with search, sorting, pagination and kind filters. Matched the edit button to the template and added a subtitle, breadcrumb and info note.
+4. Updated the POS gallery to show individual SKUs for variant-name and code searches and for Model, Type or Color filters. Preserved grouped cards for family-name searches and default browsing.
+5. Removed the Category filter from the variant popup and switched its remaining filters to searchable Select2 dropdowns. Adjusted dropdown spacing and height.

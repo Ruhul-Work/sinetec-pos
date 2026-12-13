@@ -18,6 +18,7 @@ use App\Models\backend\FinishedProduct;
 use App\Models\backend\FinishedProductCategory;
 use App\Models\backend\FinishedProductFamily;
 use App\Models\backend\FiscalYear;
+use App\Models\backend\ProductAttribute;
 use App\Models\backend\Role;
 use App\Models\backend\Unit;
 use App\Models\backend\User;
@@ -106,7 +107,15 @@ class SaleDraftServiceTest extends TestCase
         $whiteVariant = FinishedProduct::findOrFail($variantIds['White']);
         $this->assertSame($family->id, $whiteVariant->finished_product_family_id);
         $whiteThumbnail = 'https://example.test/holder-white.png';
-        $whiteVariant->update(['image_path' => $whiteThumbnail]);
+        $model = ProductAttribute::create(['kind' => 'model', 'name' => 'Classic', 'name_key' => 'classic']);
+        $type = ProductAttribute::create(['kind' => 'type', 'name' => '2 Pin', 'name_key' => '2 pin']);
+        $color = ProductAttribute::create(['kind' => 'color', 'name' => 'White', 'name_key' => 'white']);
+        $whiteVariant->update([
+            'image_path' => $whiteThumbnail,
+            'model_id' => $model->id,
+            'type_id' => $type->id,
+            'color_id' => $color->id,
+        ]);
 
         $secondWarehouse = Warehouse::query()->create([
             'branch_id' => $setup['branch']->id,
@@ -139,8 +148,20 @@ class SaleDraftServiceTest extends TestCase
         $this->assertSame([null, $whiteThumbnail], array_column($holder['variants'], 'thumbnail_url'));
 
         $search = $pos->catalog(Request::create('/catalog', 'GET', $filters + ['q' => 'FG-HOLDER-WHITE']))->getData(true);
-        $this->assertSame([$holder], $search['results']);
-        $scanned = $pos->catalog(Request::create('/catalog', 'GET', $filters + ['barcode' => '1001']))->getData(true);
+        $this->assertSame([$holder['variants'][1]], $search['results']);
+        $nameSearch = $pos->catalog(Request::create('/catalog', 'GET', $filters + ['q' => 'Holder Whi']))->getData(true);
+        $this->assertSame([$holder['variants'][1]], $nameSearch['results']);
+        $familySearch = $pos->catalog(Request::create('/catalog', 'GET', $filters + ['q' => 'Holder']))->getData(true);
+        $this->assertSame([$holder], $familySearch['results']);
+        $selected = $filters + ['model_id' => $model->id, 'type_id' => $type->id, 'color_id' => $color->id];
+        $filtered = $pos->catalog(Request::create('/catalog', 'GET', $selected))->getData(true);
+        $this->assertSame(1, $filtered['pagination']['total']);
+        $this->assertSame([$holder['variants'][1]], $filtered['results']);
+        foreach (['model_id' => $model->id, 'type_id' => $type->id, 'color_id' => $color->id] as $field => $id) {
+            $filtered = $pos->catalog(Request::create('/catalog', 'GET', $filters + [$field => $id, 'q' => 'Holder']))->getData(true);
+            $this->assertSame([$holder['variants'][1]], $filtered['results']);
+        }
+        $scanned = $pos->catalog(Request::create('/catalog', 'GET', $selected + ['barcode' => '1001']))->getData(true);
         $this->assertSame([$holder['variants'][0]], $scanned['results']);
 
         $sale = app(SaleDraftService::class)->createDraft(
@@ -171,6 +192,7 @@ class SaleDraftServiceTest extends TestCase
             'finished_product_family_id' => null,
         ] + $baseFields), $white);
         $this->assertNull($white->fresh()->finished_product_family_id);
+        $this->assertSame($color->id, $white->fresh()->color_id);
     }
 
     public function test_staff_precreate_unique_families_and_skus_only_accept_existing_family_ids(): void
@@ -209,13 +231,18 @@ class SaleDraftServiceTest extends TestCase
             'is_active' => true,
         ];
         $url = route('inventory.finished-products.store');
+        $model = ProductAttribute::create(['kind' => 'model', 'name' => 'Classic', 'name_key' => 'classic']);
+        $this->postJson(route('inventory.product-attributes.store', 'color'), ['name' => 'White'])->assertForbidden();
+        $this->postJson($url, $sku + ['color_id' => $model->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('color_id');
         $this->postJson($url, $sku + ['family_name' => 'Wall Holddr'])
             ->assertUnprocessable()->assertJsonValidationErrors('family_name');
         $this->postJson($url, $sku + ['finished_product_family_id' => 99999])
             ->assertUnprocessable()->assertJsonValidationErrors('finished_product_family_id');
         $familyId = $family->json('id');
-        $productId = $this->postJson($url, $sku + ['finished_product_family_id' => $familyId])
+        $productId = $this->postJson($url, $sku + ['finished_product_family_id' => $familyId, 'model_id' => $model->id])
             ->assertCreated()->json('id');
+        $this->assertDatabaseHas('finished_products', ['id' => $productId, 'model_id' => $model->id]);
 
         $listUrl = route('inventory.finished-products.families.index');
         $editUrl = route('inventory.finished-products.families.editModal', $familyId);
@@ -236,6 +263,39 @@ class SaleDraftServiceTest extends TestCase
         $this->putJson($updateUrl, ['name' => 'LED Holder'])->assertOk();
         $this->assertDatabaseHas('finished_product_families', ['id' => $familyId, 'name' => 'LED Holder']);
         $this->assertDatabaseHas('finished_products', ['id' => $productId, 'finished_product_family_id' => $familyId]);
+    }
+
+    public function test_product_attributes_table_filters_and_paginates_with_view_permission(): void
+    {
+        $setup = $this->setupSalesFoundation();
+        $this->seed(CorePermissionSeeder::class);
+        $role = Role::create(['name' => 'Attribute Viewer', 'key' => 'attribute-viewer']);
+        DB::table('role_permissions')->insert([
+            'role_id' => $role->id,
+            'permission_id' => DB::table('permissions')->where('key', 'inventory.product_attributes')->value('id'),
+            'can_view' => true,
+        ]);
+        $staff = User::create([
+            'name' => 'Attribute Viewer',
+            'email' => 'attributes@example.test',
+            'password' => bcrypt('test-only-password'),
+            'role_id' => $role->id,
+            'branch_id' => $setup['branch']->id,
+            'status' => true,
+        ]);
+        ProductAttribute::create(['kind' => 'color', 'name' => 'Warm White', 'name_key' => 'warm white']);
+        ProductAttribute::create(['kind' => 'color', 'name' => 'Warm Grey', 'name_key' => 'warm grey']);
+        ProductAttribute::create(['kind' => 'model', 'name' => 'Warm Series', 'name_key' => 'warm series']);
+
+        $this->actingAs($staff)->postJson(route('inventory.product-attributes.list.ajax'), [
+            'draw' => 2, 'kind' => 'color', 'search' => ['value' => 'warm'], 'start' => 1, 'length' => 1,
+        ])->assertOk()
+            ->assertJsonPath('draw', 2)
+            ->assertJsonPath('iTotalRecords', 3)
+            ->assertJsonPath('iTotalDisplayRecords', 2)
+            ->assertJsonCount(1, 'aaData')
+            ->assertJsonPath('aaData.0.1', 'Warm White')
+            ->assertJsonPath('aaData.0.3', '');
     }
 
     public function test_wholesale_draft_requires_an_active_customer(): void

@@ -60,6 +60,18 @@
             <span class="pos-catalog-count" id="posCatalogResultCount">0 products</span>
           </div>
 
+          <div class="pos-attribute-filters pos-catalog-attribute-filters" aria-label="Product attribute filters">
+            @foreach (\App\Models\backend\ProductAttribute::KINDS as $kind => $label)
+              <select class="form-select form-select-sm js-s2" data-catalog-attribute="{{ $kind }}"
+                aria-label="{{ $label }}" placeholder="All {{ $label }}s">
+                <option value=""></option>
+                @foreach ($attributesByKind->get($kind, []) as $attribute)
+                  <option value="{{ $attribute->id }}">{{ $attribute->name }}</option>
+                @endforeach
+              </select>
+            @endforeach
+          </div>
+
           <div class="pos-gallery-scroll">
               <div class="po-supplier-gate" id="posWarehouseGate">
                 <span class="po-supplier-gate__icon">
@@ -347,7 +359,20 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
+          <div class="pos-attribute-filters pos-variant-attribute-filters mb-12">
+            @foreach (\App\Models\backend\ProductAttribute::KINDS as $kind => $label)
+              <div>
+                <label for="posVariantFilter-{{ $kind }}" class="form-label text-xs mb-4">{{ $label }}</label>
+                <select id="posVariantFilter-{{ $kind }}" class="form-select form-select-sm js-s2"
+                  data-variant-filter="{{ $kind }}" placeholder="All {{ $label }}s">
+                </select>
+              </div>
+            @endforeach
+          </div>
           <div id="posVariantOptions" class="pos-variant-options"></div>
+          <p id="posNoMatchingVariants" class="text-secondary-light text-sm mt-3 mb-0 d-none" role="status">
+            No variants match these filters.
+          </p>
         </div>
       </div>
     </div>
@@ -455,14 +480,29 @@
         const modalElement = document.getElementById('posVariantModal');
         const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
         const $options = $('#posVariantOptions').empty();
+        const $filters = $(modalElement).find('[data-variant-filter]');
         $('#posVariantTitle').text(family.name);
+
+        $filters.each(function() {
+          const key = this.dataset.variantFilter;
+          const choices = new Map();
+          family.variants.forEach(function(variant) {
+            const value = variant.attributes[key];
+            if (value) choices.set(value.id, value.name);
+          });
+          $(this).empty().append(new Option('', ''));
+          Array.from(choices).sort((left, right) => left[1].localeCompare(right[1]))
+            .forEach(([id, name]) => this.add(new Option(name, String(id))));
+          this.disabled = choices.size === 0;
+        });
+        S2.auto(modalElement);
 
         family.variants.forEach(function(variant) {
           const $option = $('<button>', {
             type: 'button',
             class: 'pos-variant-option',
             disabled: !variant.in_stock,
-          });
+          }).data('attributes', variant.attributes);
 
           if (variant.thumbnail_url) {
             const $thumbnail = $('<span>', { class: 'pos-variant-thumbnail' });
@@ -476,11 +516,19 @@
           const stockText = variant.in_stock
             ? `${variant.stock_quantity} ${variant.base_unit_code} in stock`
             : 'Out of stock';
+          const attributes = ['model', 'type', 'color']
+            .map(key => variant.attributes[key]?.name)
+            .filter(Boolean)
+            .join(' · ');
+          const $details = $('<span>', { class: 'pos-variant-details' }).append(
+            $('<strong>').text(variant.name),
+            $('<small>', { class: 'text-secondary-light' }).text(variant.code),
+          );
+          if (attributes) {
+            $details.append($('<small>', { class: 'text-secondary-light' }).text(attributes));
+          }
           $option.append(
-            $('<span>', { class: 'pos-variant-details' }).append(
-              $('<strong>').text(variant.name),
-              $('<small>', { class: 'text-secondary-light' }).text(variant.code),
-            ),
+            $details,
             $('<span>', { class: 'pos-variant-stats' }).append(
               $('<strong>').text(productPrice(variant)),
               $('<span>', { class: `pos-stock-badge ${stockClass}` }).text(stockText),
@@ -495,6 +543,20 @@
           $options.append($option);
         });
 
+        function filterVariants() {
+          const selected = $filters.toArray().filter(filter => filter.value !== '');
+          let matches = 0;
+          $options.children().each(function() {
+            const attributes = $(this).data('attributes');
+            const visible = selected.every(filter => String(attributes[filter.dataset.variantFilter]?.id) === filter.value);
+            $(this).toggleClass('d-none', !visible);
+            if (visible) matches++;
+          });
+          $('#posNoMatchingVariants').toggleClass('d-none', matches !== 0);
+        }
+
+        $filters.off('change.posVariants').on('change.posVariants', filterVariants);
+        filterVariants();
         modalElement.addEventListener('hidden.bs.modal', function() {
           if (trigger.isConnected) {
             trigger.focus();
@@ -597,6 +659,9 @@
           warehouse_id: warehouseId,
           q: $('#posCatalogSearch').val(),
           category_id: $('#posCatalogCategory').val(),
+          model_id: $('[data-catalog-attribute="model"]').val(),
+          type_id: $('[data-catalog-attribute="type"]').val(),
+          color_id: $('[data-catalog-attribute="color"]').val(),
           page: catalogPage,
         }).done(function(response) {
           const products = response.results || [];
@@ -966,6 +1031,10 @@
         $('.pos-category-pill').removeClass('active');
         $(this).addClass('active');
         $('#posCatalogCategory').val($(this).data('category-id'));
+        loadCatalog(false);
+      });
+
+      $('[data-catalog-attribute]').on('change', function() {
         loadCatalog(false);
       });
 

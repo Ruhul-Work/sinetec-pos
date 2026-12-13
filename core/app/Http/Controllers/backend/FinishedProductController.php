@@ -5,6 +5,7 @@ namespace App\Http\Controllers\backend;
 use App\Http\Controllers\Controller;
 use App\Models\backend\FinishedProduct;
 use App\Models\backend\FinishedProductFamily;
+use App\Models\backend\ProductAttribute;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -144,6 +145,7 @@ class FinishedProductController extends Controller
         return view('backend.modules.finished_product.modal', [
             'product' => null,
             'families' => FinishedProductFamily::query()->orderBy('name')->get(['id', 'name']),
+            'attributesByKind' => ProductAttribute::options(),
             'action' => route('inventory.finished-products.store'),
             'method' => 'POST',
             'title' => 'Add Finished Product',
@@ -157,6 +159,7 @@ class FinishedProductController extends Controller
         return view('backend.modules.finished_product.modal', [
             'product' => $finishedProduct,
             'families' => FinishedProductFamily::query()->orderBy('name')->get(['id', 'name']),
+            'attributesByKind' => ProductAttribute::options(),
             'action' => route('inventory.finished-products.update', $finishedProduct),
             'method' => 'PUT',
             'title' => 'Edit Finished Product',
@@ -338,7 +341,14 @@ class FinishedProductController extends Controller
             'wholesale_price' => filled($request->input('wholesale_price')) ? $request->input('wholesale_price') : null,
         ]);
 
-        $data = $request->validate([
+        $attributeRules = [];
+        foreach (array_keys(ProductAttribute::KINDS) as $kind) {
+            $attributeRules[$kind.'_id'] = [
+                'sometimes', 'nullable', 'integer', Rule::exists('product_attributes', 'id')->where('kind', $kind),
+            ];
+        }
+
+        $data = $request->validate($attributeRules + [
             'product_code' => [
                 'required', 'string', 'max:80', 'regex:/^[A-Z0-9][A-Z0-9._-]*$/',
                 Rule::unique('finished_products', 'product_code')->ignore($product?->id),

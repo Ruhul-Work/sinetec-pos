@@ -30,6 +30,7 @@ class CorePermissionSeeder extends Seeder
             ['key' => 'inventory.raw_materials', 'name' => 'Raw Materials', 'module' => 'Inventory', 'prefixes' => ['inventory.raw-materials.']],
             ['key' => 'inventory.parts', 'name' => 'Parts', 'module' => 'Inventory', 'prefixes' => ['inventory.parts.']],
             ['key' => 'inventory.finished_products', 'name' => 'Finished Products', 'module' => 'Inventory', 'prefixes' => ['inventory.finished-products.']],
+            ['key' => 'inventory.product_attributes', 'name' => 'Product Attributes', 'module' => 'Inventory Setup', 'prefixes' => ['inventory.product-attributes.']],
             ['key' => 'inventory.barcode_labels', 'name' => 'Barcode / Labels', 'module' => 'Inventory', 'prefixes' => ['inventory.barcode-labels.']],
             ['key' => 'inventory.item_units', 'name' => 'Item Units', 'module' => 'Inventory Setup', 'prefixes' => ['inventory.item-units.']],
             ['key' => 'inventory.raw_material_suppliers', 'name' => 'Raw Material Suppliers', 'module' => 'Inventory Setup', 'prefixes' => ['inventory.raw-material-suppliers.']],

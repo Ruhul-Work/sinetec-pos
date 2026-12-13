@@ -12,6 +12,7 @@ use App\Exceptions\Sales\InvalidSaleCheckoutException;
 use App\Exceptions\Sales\InvalidSaleException;
 use App\Http\Controllers\Controller;
 use App\Models\backend\JournalEntry;
+use App\Models\backend\ProductAttribute;
 use App\Models\Sales\Sale;
 use App\Services\Sales\SaleCheckoutService;
 use App\Services\Sales\SaleDraftService;
@@ -341,29 +342,60 @@ class PosSaleController extends Controller
             ]);
         }
 
-        $matches = (clone $products)
-            ->when($categoryId > 0, fn (Builder $query) => $query->where('product.finished_product_category_id', $categoryId))
-            ->when($search !== '', function (Builder $query) use ($search): void {
-                $query->where(function (Builder $query) use ($search): void {
-                    $query->where('product.name', 'like', "%{$search}%")
-                        ->orWhere('product.product_code', 'like', "%{$search}%")
-                        ->orWhere('product.barcode', 'like', "%{$search}%")
-                        ->orWhere('family.name', 'like', "%{$search}%");
-                });
-            });
+        if ($categoryId > 0) {
+            $products->where('product.finished_product_category_id', $categoryId);
+        }
+        $hasAttributeFilter = false;
+        foreach (array_keys(ProductAttribute::KINDS) as $kind) {
+            $id = $request->integer($kind.'_id');
+            if ($id > 0) {
+                $hasAttributeFilter = true;
+                $products->where('product.'.$kind.'_id', $id);
+            }
+        }
 
-        $standaloneKey = 'CASE WHEN product.finished_product_family_id IS NULL THEN product.id ELSE NULL END';
-        $groups = $matches
-            ->select('product.finished_product_family_id as family_id', 'family.name as family_name')
+        $matches = (clone $products)->when($search !== '', function (Builder $query) use ($search): void {
+            $query->where(function (Builder $query) use ($search): void {
+                $query->where('product.name', 'like', "%{$search}%")
+                    ->orWhere('product.product_code', 'like', "%{$search}%")
+                    ->orWhere('product.barcode', 'like', "%{$search}%")
+                    ->orWhere('family.name', 'like', "%{$search}%");
+            });
+        });
+
+        $matches->select('product.id as sku_id', 'product.name as sku_name', 'family.name as family_name')
+            ->selectRaw('CASE WHEN product.product_code = ? THEN 1 ELSE 0 END AS exact_code', [strtoupper($search)]);
+
+        if ($hasAttributeFilter) {
+            $matches->selectRaw('NULL AS family_id');
+        } elseif ($search === '') {
+            $matches->addSelect('product.finished_product_family_id as family_id');
+        } else {
+            // SKU matches open directly. Keep family cards when the search matches the family name.
+            $matches->selectRaw(
+                'CASE WHEN family.name LIKE ? AND product.product_code <> ? THEN product.finished_product_family_id END AS family_id',
+                ["%{$search}%", strtoupper($search)],
+            );
+        }
+
+        $standaloneKey = 'CASE WHEN family_id IS NULL THEN sku_id ELSE NULL END';
+        $groupName = 'MAX(CASE WHEN family_id IS NOT NULL THEN family_name END)';
+        $groups = DB::query()->fromSub($matches, 'sku_matches')
+            ->select('family_id')
+            ->selectRaw("{$groupName} AS family_name")
             ->selectRaw("{$standaloneKey} AS standalone_id")
-            ->selectRaw('COALESCE(family.name, MIN(product.name)) AS display_name')
-            ->groupBy('product.finished_product_family_id', 'family.name')
+            ->selectRaw("COALESCE({$groupName}, MIN(sku_name)) AS display_name")
+            ->selectRaw('MAX(exact_code) AS exact_code')
+            ->groupBy('family_id')
             ->groupByRaw($standaloneKey);
         $cards = DB::query()->fromSub($groups, 'catalog_cards');
         $total = (clone $cards)->count();
+        if ($search !== '') {
+            $cards->orderByDesc('exact_code');
+        }
         $pageCards = $cards->orderBy('display_name')->orderBy('family_id')->orderBy('standalone_id')->forPage($page, $perPage)->get();
 
-        // A family matches by name or SKU. The picker then includes all active variants.
+        // Category filtering also applies to variants inside a family card.
         $rows = $this->catalogRows($products->where(function (Builder $query) use ($pageCards): void {
             $query->whereIn('product.id', $pageCards->pluck('standalone_id')->filter())
                 ->orWhereIn('product.finished_product_family_id', $pageCards->pluck('family_id')->filter());
@@ -423,32 +455,46 @@ class PosSaleController extends Controller
 
     private function catalogRows(Builder $query): Collection
     {
-        return $query->orderBy('product.name')->orderBy('product.id')
-            ->get([
-                'product.id',
-                'product.finished_product_family_id as family_id',
-                'product.name',
-                'product.product_code',
-                'product.image_path',
-                'product.retail_price',
-                'product.base_unit_id',
-                'unit.name as unit_name',
-                'unit.code as unit_code',
-                'unit.precision as unit_precision',
-                'category.name as category_name',
-                DB::raw('COALESCE(stock.quantity, 0) as stock_quantity'),
-            ]);
+        $columns = [
+            'product.id',
+            'product.finished_product_family_id as family_id',
+            'product.name',
+            'product.product_code',
+            'product.image_path',
+            'product.retail_price',
+            'product.base_unit_id',
+            'unit.name as unit_name',
+            'unit.code as unit_code',
+            'unit.precision as unit_precision',
+            'category.name as category_name',
+            'category.id as category_id',
+            DB::raw('COALESCE(stock.quantity, 0) as stock_quantity'),
+        ];
+        foreach (array_keys(ProductAttribute::KINDS) as $kind) {
+            $alias = 'attribute_'.$kind;
+            $query->leftJoin('product_attributes as '.$alias, $alias.'.id', '=', 'product.'.$kind.'_id');
+            $columns[] = $alias.'.id as '.$kind.'_id';
+            $columns[] = $alias.'.name as '.$kind.'_name';
+        }
+
+        return $query->orderBy('product.name')->orderBy('product.id')->get($columns);
     }
 
     private function catalogSku(object $product): array
     {
         $imageUrl = $product->image_path ? image($product->image_path) : null;
+        $attributes = [];
+        foreach (['category', ...array_keys(ProductAttribute::KINDS)] as $kind) {
+            $id = $product->{$kind.'_id'};
+            $attributes[$kind] = $id === null ? null : ['id' => (int) $id, 'name' => $product->{$kind.'_name'}];
+        }
 
         return [
             'id' => (int) $product->id,
             'name' => $product->name,
             'code' => $product->product_code,
             'category_name' => $product->category_name,
+            'attributes' => $attributes,
             'image_url' => $imageUrl ?? asset('theme/admin/assets/images/datatable/purchase1.svg'),
             'thumbnail_url' => $imageUrl !== image(null) ? $imageUrl : null,
             'base_unit_id' => (int) $product->base_unit_id,
@@ -581,6 +627,7 @@ class PosSaleController extends Controller
             'warehouses' => $warehouses,
             'customers' => $customers,
             'categories' => $categories,
+            'attributesByKind' => ProductAttribute::options(),
             'paymentTypes' => $paymentTypes,
             'cashAccounts' => $cashAccounts,
         ]);

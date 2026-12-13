@@ -147,6 +147,7 @@
                 'inventory.raw_materials',
                 'inventory.parts',
                 'inventory.finished_products',
+                'inventory.product_attributes',
                 'inventory.barcode_labels',
                 'inventory.item_units',
                 'inventory.raw_material_suppliers',
@@ -157,12 +158,21 @@
             ])
                 <li class="sidebar-menu-group-title">Master Data</li>
                 <li
-                    class="dropdown {{ Route::is('units.*') || Route::is('brand.brands.*') || Route::is('supplier.*') || Route::is('customer.*') || Route::is('paymentTypes.*') || Route::is('inventory.*-categories.*') || Route::is('inventory.raw-materials.*') || Route::is('inventory.parts.*') || Route::is('inventory.finished-products.*') || Route::is('inventory.barcode-labels.*') || Route::is('inventory.item-units.*') || Route::is('inventory.raw-material-suppliers.*') || Route::is('inventory.part-suppliers.*') || Route::is('inventory.*-reorder-levels.*') ? 'active' : '' }}">
+                    class="dropdown {{ Route::is('units.*') || Route::is('brand.brands.*') || Route::is('supplier.*') || Route::is('customer.*') || Route::is('paymentTypes.*') || Route::is('inventory.*-categories.*') || Route::is('inventory.raw-materials.*') || Route::is('inventory.parts.*') || Route::is('inventory.finished-products.*', 'inventory.product-attributes.*') || Route::is('inventory.barcode-labels.*') || Route::is('inventory.item-units.*') || Route::is('inventory.raw-material-suppliers.*') || Route::is('inventory.part-suppliers.*') || Route::is('inventory.*-reorder-levels.*') ? 'active' : '' }}">
                     <a href="javascript:void(0)">
                         <iconify-icon icon="mdi:database-cog-outline" class="menu-icon"></iconify-icon>
                         <span>Master Setup</span>
                     </a>
                     <ul class="sidebar-submenu">
+                        @perm('inventory.product-attributes.index')
+                            <li>
+                                <a class="{{ Route::is('inventory.product-attributes.*') ? 'active' : '' }}"
+                                    href="{{ route('inventory.product-attributes.index') }}">
+                                    <iconify-icon icon="mdi:tag-multiple-outline" class="menu-icon"></iconify-icon>
+                                    <span>Product Attributes</span>
+                                </a>
+                            </li>
+                        @endperm
                         @perm('units.index')
                             <li><a class="{{ Route::is('units.index') || Route::is('units.createModal') || Route::is('units.editModal') ? 'active' : '' }}"
                                     href="{{ route('units.index') }}"><iconify-icon icon="mdi:ruler"

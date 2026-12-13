@@ -44,6 +44,7 @@ use App\Http\Controllers\backend\OpeningStockController;
 use App\Http\Controllers\backend\PartBomController;
 use App\Http\Controllers\backend\PartCategoryController;
 use App\Http\Controllers\backend\PartController;
+use App\Http\Controllers\backend\ProductAttributeController;
 use App\Http\Controllers\backend\PartProductionController;
 use App\Http\Controllers\backend\PartReorderLevelController;
 use App\Http\Controllers\backend\PartSupplierController;
@@ -219,6 +220,16 @@ Route::middleware(['web', 'auth', 'perm', 'branchscope'])->group(function () {
             Route::put('{finishedProduct}', 'update')->whereNumber('finishedProduct')->name('update');
             Route::delete('{finishedProduct}', 'destroy')->whereNumber('finishedProduct')->name('destroy');
         });
+
+        Route::prefix('product-attributes')->name('product-attributes.')
+            ->controller(ProductAttributeController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('list', 'listAjax')->name('list.ajax');
+                Route::get('{kind}/create-modal', 'createModal')->whereIn('kind', ['model', 'type', 'color'])->name('createModal');
+                Route::post('{kind}', 'store')->whereIn('kind', ['model', 'type', 'color'])->name('store');
+                Route::get('{attribute}/edit-modal', 'editModal')->whereNumber('attribute')->name('editModal');
+                Route::put('{attribute}', 'update')->whereNumber('attribute')->name('update');
+            });
 
         Route::prefix('barcode-labels')->name('barcode-labels.')->controller(FinishedProductLabelController::class)->group(function () {
             Route::get('/', 'index')->name('index');

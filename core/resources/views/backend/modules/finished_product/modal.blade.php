@@ -98,6 +98,20 @@
         <div class="invalid-feedback d-block wholesale_price-error" style="display:none"></div>
       </div>
 
+      @foreach (\App\Models\backend\ProductAttribute::KINDS as $kind => $label)
+        @php $field = $kind.'_id'; @endphp
+        <div class="col-md-4 mb-16">
+          <label class="form-label text-sm mb-8" for="finishedProductAttribute-{{ $kind }}">{{ $label }}</label>
+          <select id="finishedProductAttribute-{{ $kind }}" name="{{ $field }}" class="form-select js-s2">
+            <option value="">Select {{ strtolower($label) }}</option>
+            @foreach ($attributesByKind->get($kind, []) as $attribute)
+              <option value="{{ $attribute->id }}" @selected($product?->{$field} == $attribute->id)>{{ $attribute->name }}</option>
+            @endforeach
+          </select>
+          <div class="invalid-feedback d-block {{ $field }}-error" style="display:none"></div>
+        </div>
+      @endforeach
+
       <div class="col-md-6 mb-16">
         <label class="form-label text-sm mb-8">Specification</label>
         <textarea name="specification" class="form-control radius-8" rows="3" placeholder="Model, capacity, voltage or other specification">{{ $product->specification ?? '' }}</textarea>
