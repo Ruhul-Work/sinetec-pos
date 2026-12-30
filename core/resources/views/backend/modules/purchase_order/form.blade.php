@@ -305,15 +305,7 @@
     $(document).on('click', '.po-catalog-card', function(event) { event.preventDefault(); const item = catalogItems.get($(this).data('key')); if (item) addCatalogItem(item); });
     $(document).on('select2:select', '.js-po-unit', function(event) { applyUnitPrecision($(this).closest('.po-cart-line'), Number(event.params?.data?.precision ?? 6)); });
     $(document).on('click', '.js-po-quantity-step', function() {
-      const $input = $(this).siblings('.js-po-quantity');
-      const stepText = String($input.attr('step') || '1');
-      const step = Number(stepText) > 0 ? Number(stepText) : 1;
-      const minimum = Number($input.attr('min') || step);
-      const direction = Number($(this).data('direction')) < 0 ? -1 : 1;
-      const current = Number($input.val());
-      const next = Math.max(minimum, (Number.isFinite(current) ? current : 0) + (direction * step));
-      const decimals = stepText.includes('.') ? stepText.split('.')[1].length : 0;
-      $input.val(next.toFixed(decimals)).trigger('input');
+      QuantityInput.adjust($(this).siblings('.js-po-quantity')[0], Number(this.dataset.direction));
     });
     $(document).on('input change', '.js-po-quantity, .js-po-rate, #poDiscountValue, #poDiscountType, #poTax', recalculate);
     $(document).on('click', '.btn-remove-po-line', function() { $(this).closest('.po-cart-line').remove(); recalculate(); });

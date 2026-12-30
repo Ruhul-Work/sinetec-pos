@@ -14,6 +14,7 @@ use App\Services\Production\AssemblyCostSheetService;
 use App\Services\Production\ProductAssemblyService;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -136,25 +137,12 @@ class ProductAssemblyController extends Controller
             'reject_quantity' => 0,
             'qc_status' => ProductionQcStatus::Pending,
             'status' => ProductAssemblyStatus::Draft,
-        ]), 'Create Final Product Assembly', 'POST');
+        ]), 'New Final Assembly Entry', 'POST');
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $this->validated($request);
-        try {
-            $batch = $this->assemblyService->createDraft(
-                $data['header'],
-                $data['consumptions'],
-                $data['expenses'],
-                $request->user()?->id,
-            );
-        } catch (InvalidProductAssemblyException $exception) {
-            return back()->withInput()->with('error', $exception->getMessage());
-        }
-
-        return redirect()->route('production.product-assemblies.show', $batch)
-            ->with('success', 'Assembly Draft created. No stock was changed.');
+        return $this->saveEntry($request);
     }
 
     public function show(Request $request, int $productAssembly, AssemblyCostSheetService $costSheets): View|StreamedResponse
@@ -187,25 +175,53 @@ class ProductAssemblyController extends Controller
         $batch = $this->record($productAssembly);
         abort_unless($batch->status === ProductAssemblyStatus::Draft, 409);
 
-        return $this->formView($batch, 'Edit Final Product Assembly', 'PUT');
+        return $this->formView($batch, 'Edit Final Assembly Entry', 'PUT');
     }
 
     public function update(Request $request, int $productAssembly): RedirectResponse
     {
+        return $this->saveEntry($request, $this->record($productAssembly));
+    }
+
+    private function saveEntry(Request $request, ?ProductAssemblyBatch $entry = null): RedirectResponse
+    {
+        $post = $request->boolean('post');
+        if ($post) {
+            abort_unless($request->user()?->canDo('production.product-assemblies.complete', 'edit'), 403);
+        }
         $data = $this->validated($request);
+        $userId = $request->user()?->id;
+
         try {
-            $batch = $this->assemblyService->updateDraft(
-                $this->record($productAssembly),
-                $data['header'],
-                $data['consumptions'],
-                $data['expenses'],
-            );
-        } catch (InvalidProductAssemblyException $exception) {
+            $entry = DB::transaction(function () use ($entry, $data, $post, $userId): ProductAssemblyBatch {
+                if ($entry === null) {
+                    $entry = $this->assemblyService->createDraft($data['header'], $data['consumptions'], $data['expenses'], $userId);
+                } else {
+                    $entry = $this->assemblyService->updateDraft($entry, $data['header'], $data['consumptions'], $data['expenses']);
+                }
+
+                return $post ? $this->assemblyService->complete($entry, $userId) : $entry;
+            }, 3);
+        } catch (UniqueConstraintViolationException $exception) {
+            if ($entry !== null || empty($data['header']['creation_token'])) {
+                throw $exception;
+            }
+            $entry = ProductAssemblyBatch::query()
+                ->where('creation_token', $data['header']['creation_token'])
+                ->where('created_by', $userId)
+                ->when(current_branch_id(), fn (EloquentBuilder $query, int $branchId) => $query->where('branch_id', $branchId))
+                ->first();
+            if ($entry === null) {
+                throw $exception;
+            }
+
+            return redirect()->route('production.product-assemblies.show', $entry)->with('success', 'This entry was already saved.');
+        } catch (InvalidProductAssemblyException|StockPostingException $exception) {
             return back()->withInput()->with('error', $exception->getMessage());
         }
 
-        return redirect()->route('production.product-assemblies.show', $batch)
-            ->with('success', 'Assembly Draft updated.');
+        return redirect()->route('production.product-assemblies.show', $entry)
+            ->with('success', $post ? 'Production entry posted. Stock updated.' : 'Production draft saved.');
     }
 
     public function complete(Request $request, int $productAssembly): RedirectResponse
@@ -322,10 +338,11 @@ class ProductAssemblyController extends Controller
                 Rule::exists('warehouses', 'id')->where($this->availableWarehouseRule()),
             ],
             'assembly_date' => ['required', 'date'],
-            'planned_quantity' => ['required', 'numeric', 'gt:0'],
-            'good_quantity' => ['required', 'numeric', 'min:0'],
-            'reject_quantity' => ['required', 'numeric', 'min:0'],
-            'qc_status' => ['required', Rule::enum(ProductionQcStatus::class)],
+            'planned_quantity' => ['nullable', 'numeric', 'gt:0', 'decimal:0,6', 'max:99999999999999.999999'],
+            'creation_token' => ['nullable', 'uuid'],
+            'good_quantity' => ['required', 'numeric', 'min:0', 'decimal:0,6', 'max:99999999999999.999999'],
+            'reject_quantity' => ['nullable', 'numeric', 'min:0', 'decimal:0,6', 'max:99999999999999.999999'],
+            'qc_status' => ['nullable', Rule::enum(ProductionQcStatus::class)],
             'qc_note' => ['nullable', 'string', 'max:5000'],
             'consumptions' => ['required', 'array', 'min:1'],
             'consumptions.*.component_type' => ['required', Rule::in(['RAW_MATERIAL', 'PART'])],
@@ -348,10 +365,13 @@ class ProductAssemblyController extends Controller
                 'input_warehouse_id' => $data['input_warehouse_id'],
                 'output_warehouse_id' => $data['output_warehouse_id'],
                 'assembly_date' => $data['assembly_date'],
-                'planned_quantity' => $data['planned_quantity'],
+                'planned_quantity' => $data['planned_quantity'] ?? bcadd((string) $data['good_quantity'], (string) ($data['reject_quantity'] ?? 0), 6),
+                'creation_token' => $data['creation_token'] ?? null,
                 'good_quantity' => $data['good_quantity'],
-                'reject_quantity' => $data['reject_quantity'],
-                'qc_status' => $data['qc_status'],
+                'reject_quantity' => $data['reject_quantity'] ?? 0,
+                'qc_status' => $data['qc_status'] ?? ProductionQcStatus::fromQuantities(
+                    (string) $data['good_quantity'], (string) ($data['reject_quantity'] ?? 0),
+                )->value,
                 'qc_note' => $data['qc_note'] ?? null,
             ],
             'consumptions' => $data['consumptions'],

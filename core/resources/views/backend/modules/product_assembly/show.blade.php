@@ -59,27 +59,20 @@
         @endperm
         @perm('production.product-assemblies.complete', 'edit')
           <form method="POST" action="{{ route('production.product-assemblies.complete', $batch) }}" class="d-flex js-swal-confirm"
-            data-confirm-title="Complete this Final Product Assembly?"
+            data-confirm-title="Post this production entry?"
             data-confirm-text="Raw Material and Part stock will be deducted; good Finished Product stock will be received. No Finance journal will be created."
             data-confirm-button="Yes, complete assembly" data-confirm-color="#0f766e">
             @csrf
             @method('PATCH')
             <button class="btn btn-primary btn-sm app-action-button app-primary-action">
               <iconify-icon icon="mdi:package-variant-closed-check"></iconify-icon>
-              <span>Complete Assembly</span>
+              <span>Post Production</span>
             </button>
           </form>
         @endperm
       @endif
     </div>
   </div>
-
-  @if (session('success'))
-    <div class="alert alert-success">{{ session('success') }}</div>
-  @endif
-  @if (session('error'))
-    <div class="alert alert-danger">{{ session('error') }}</div>
-  @endif
 
   <div class="card mb-24">
     <div class="card-header"><h5 class="card-title mb-0">Assembly Information</h5></div>
@@ -115,7 +108,7 @@
 
   <div class="row g-3 mb-24">
     @foreach ([
-      ['Planned Output', $batch->planned_quantity, 'bg-primary-focus'],
+      ['Recipe Quantity', $batch->planned_quantity, 'bg-primary-focus'],
       ['Good Output', $batch->good_quantity, 'bg-success-focus'],
       ['Rejected Output', $batch->reject_quantity, 'bg-danger-focus'],
     ] as [$label, $value, $class])
@@ -190,13 +183,13 @@
     <div class="card mb-24">
       <div class="card-header">
         <h5 class="card-title mb-0">Inherited Part Production Expenses</h5>
-        <small class="text-muted">Read-only expenses from the Part source batch.</small>
+        <small class="text-muted">Read-only expenses from the Part production entry.</small>
       </div>
       <div class="card-body table-responsive">
         <table class="table bordered-table align-middle mb-0">
           <thead>
             <tr>
-              <th>Part / Source Batch</th>
+              <th>Part / Production Ref.</th>
               <th>Expense Category</th>
               <th class="text-end">Rate / Part Base Unit</th>
               <th class="text-end">Part Qty Used</th>
@@ -256,7 +249,7 @@
               @forelse ($batch->expenses as $expense)
                 <tr>
                   <td>{{ $expense->category_name ?? $expense->category?->name }}</td>
-                  <td>{{ $expense->allocation_basis === 'PER_UNIT' ? 'Per Output Unit' : 'Batch Total' }}</td>
+                  <td>{{ $expense->allocation_basis === 'PER_UNIT' ? 'Per Output Unit' : 'Entry Total' }}</td>
                   <td class="text-end">{{ $expense->unit_rate === null ? '—' : $quantity($expense->unit_rate) }}</td>
                   <td class="text-end">{{ $expense->cost_quantity === null ? '—' : $quantity($expense->cost_quantity) }}</td>
                   <td>{{ $expense->note ?: '—' }}</td>
@@ -299,7 +292,7 @@
             </div>
           @endif
           <div class="d-flex justify-content-between py-3">
-            <span class="fw-semibold">{{ $completed ? 'Batch Cost' : 'Estimated Batch Cost' }}</span>
+            <span class="fw-semibold">{{ $completed ? 'Production Cost' : 'Estimated Production Cost' }}</span>
             <strong class="text-primary-600 text-lg">
               {{ number_format((float) $costPreview['total_cost'], 2) }}
             </strong>

@@ -778,8 +778,37 @@ html[data-theme="dark"] .page-note__body code {
   display: inline-flex !important;
 }
 
-.product-bom-lines-table .form-select-sm {
-  height: 36px;
+/* Finished Product Recipe: match native inputs and Select2 across the form. */
+.product-bom-form {
+  --product-bom-field-height: 36px;
+}
+
+.product-bom-form .form-control-sm,
+.product-bom-form .form-select-sm {
+  height: var(--product-bom-field-height);
+  min-height: var(--product-bom-field-height);
+  padding-block: 0.25rem;
+}
+
+.product-bom-form .form-control-sm::placeholder {
+  font-size: 0.875rem !important;
+}
+
+.product-bom-form .select2-container {
+  display: block;
+}
+
+.product-bom-form .select2-container .select2-selection--single {
+  height: var(--product-bom-field-height) !important;
+  font-size: 0.875rem;
+}
+
+.product-bom-form .select2-container .select2-selection__rendered {
+  line-height: calc(var(--product-bom-field-height) - 2px) !important;
+}
+
+.product-bom-form .select2-container .select2-selection__arrow {
+  height: 100% !important;
 }
 
 .product-bom-lines-table .bom-line-control {
@@ -789,15 +818,6 @@ html[data-theme="dark"] .page-note__body code {
 
 .product-bom-lines-table .bom-line-control > .select2-container {
   margin-top: 0;
-}
-
-.product-bom-lines-table .select2-container .select2-selection--single {
-  height: 36px !important;
-  min-height: 36px;
-}
-
-.product-bom-lines-table .select2-container .select2-selection__arrow {
-  height: 36px !important;
 }
 
 .product-bom-lines-table .product-bom-base-unit {
@@ -841,27 +861,67 @@ html[data-theme="dark"] .page-note__body code {
   width: 128px;
 }
 
-.part-production-header-grid .select2-container {
+/* Part Production and Final Assembly: align compact controls and recipe actions. */
+.production-entry-form {
+  --production-field-height: 36px;
+  --production-label-height: 1.25rem;
+  --production-label-gap: 0.5rem;
+}
+
+.production-entry-header-grid .form-label {
+  display: block;
+  margin-bottom: var(--production-label-gap);
+  line-height: var(--production-label-height);
+}
+
+.production-entry-form .form-control-sm,
+.production-entry-form .form-select-sm,
+.production-entry-header-grid .production-entry-load-recipe {
+  height: var(--production-field-height);
+  min-height: var(--production-field-height);
+  padding-block: 0.25rem;
+}
+
+.production-entry-form .form-control-sm {
+  padding-inline: 0.625rem;
+}
+
+.production-entry-form .form-control-sm::placeholder {
+  font-size: 0.875rem !important;
+}
+
+.production-entry-header-grid .production-entry-load-recipe {
+  padding-inline: 0.5rem;
+}
+
+@media (min-width: 992px) {
+  .production-entry-recipe-action {
+    align-self: start;
+    display: flex;
+    padding-top: calc(var(--production-label-height) + var(--production-label-gap));
+  }
+}
+
+.production-entry-form .select2-container {
+  display: block;
   width: 100% !important;
 }
 
-.part-production-header-grid .select2-selection--single {
-  min-height: 34px;
+.production-entry-form .select2-selection--single {
+  height: var(--production-field-height) !important;
+  min-height: var(--production-field-height);
   border-color: #d1d9e6;
   border-radius: 0.5rem;
+  font-size: 0.875rem;
 }
 
-.part-production-header-grid .select2-selection__rendered {
-  line-height: 32px !important;
+.production-entry-form .select2-selection__rendered {
+  line-height: calc(var(--production-field-height) - 2px) !important;
   padding-left: 0.75rem !important;
 }
 
-.part-production-header-grid .select2-selection__arrow {
-  height: 32px !important;
-}
-
-.part-production-consumption-table .form-control-sm {
-  min-height: 36px;
+.production-entry-form .select2-selection__arrow {
+  height: 100% !important;
 }
 
 .part-production-empty-icon {
@@ -870,23 +930,6 @@ html[data-theme="dark"] .page-note__body code {
   margin-inline: auto;
   align-items: center;
   justify-content: center;
-}
-
-.production-expense-row .select2-container {
-  width: 100% !important;
-}
-
-.production-expense-row .select2-selection--single,
-.production-expense-row .form-control-sm {
-  min-height: 34px;
-}
-
-.production-expense-row .select2-selection__rendered {
-  line-height: 32px !important;
-}
-
-.production-expense-row .select2-selection__arrow {
-  height: 32px !important;
 }
 
 .production-output-unit-cost {
@@ -3182,6 +3225,268 @@ html[data-theme="dark"] .account-ledger-summary-card--opening { border-left-colo
 html[data-theme="dark"] .account-ledger-summary-card--debit { border-left-color: #34d399; }
 html[data-theme="dark"] .account-ledger-summary-card--credit { border-left-color: #fb923c; }
 html[data-theme="dark"] .account-ledger-summary-card--closing { border-left-color: #818cf8; }
+/* Quantity inputs use one-unit arrows independently of their decimal validation. */
+input.quantity-input[type="number"] {
+    appearance: textfield;
+}
+
+input.quantity-input::-webkit-inner-spin-button,
+input.quantity-input::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+}
+
+.quantity-input-control {
+    position: relative;
+    width: 100%;
+}
+
+.quantity-input-control > .quantity-input {
+    padding-inline-end: 1.375rem !important;
+}
+
+.quantity-input-arrows {
+    position: absolute;
+    inset-block: 2px;
+    inset-inline-end: 2px;
+    display: grid;
+    grid-template-rows: repeat(2, 1fr);
+}
+
+.quantity-input:is(:disabled, [readonly]) + .quantity-input-arrows {
+    display: none;
+}
+
+.quantity-input-arrows button {
+    display: grid;
+    place-items: center;
+    width: 1.125rem;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: var(--text-secondary-light);
+    font-size: 0.875rem;
+}
+
+.quantity-input-arrows button:hover,
+.quantity-input-arrows button:focus-visible {
+    background: var(--neutral-100);
+}
+
+/* Opt-in native scrolling avoids DataTables 2.0.8's recursive scrollbar sizing. */
+.dt-native-scroll {
+    max-height: 50vh;
+    overflow: auto;
+}
+
+.dt-native-scroll thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+/* Finished Product modal: use compact controls in both create and edit. */
+.finished-product-modal-form {
+    --finished-product-control-height: 36px;
+}
+
+.finished-product-modal-form .form-control-sm:not(textarea):not([type="file"]),
+.finished-product-modal-form .form-select-sm {
+    height: var(--finished-product-control-height);
+    min-height: var(--finished-product-control-height);
+    padding-block: 0.25rem;
+}
+
+.finished-product-modal-form .form-control-sm {
+    padding-inline: 0.75rem;
+}
+
+.finished-product-modal-form textarea.form-control-sm {
+    height: auto;
+    padding-block: 0.375rem;
+}
+
+.finished-product-modal-form .form-control-sm::placeholder {
+    font-size: 0.875rem !important;
+}
+
+.finished-product-modal-form .select2-container {
+    display: block;
+    width: 100% !important;
+}
+
+.finished-product-modal-form .select2-selection--single {
+    height: var(--finished-product-control-height) !important;
+    font-size: 0.875rem;
+}
+
+.finished-product-modal-form .select2-selection__rendered {
+    line-height: calc(var(--finished-product-control-height) - 2px);
+}
+
+.finished-product-modal-form .sinetec-image-picker__dropzone {
+    min-height: 104px;
+    padding: 0.5rem;
+}
+
+.finished-product-modal-form .sinetec-image-picker__icon {
+    width: 30px;
+    height: 30px;
+    font-size: 18px;
+}
+
+/* Add Part: align compact controls and Initial Recipe actions. */
+.part-create-form {
+    --part-control-height: 36px;
+    --part-label-height: 20px;
+    --part-label-gap: 0.5rem;
+}
+
+.part-create-form .form-label,
+.part-create-label {
+    min-height: var(--part-label-height);
+    line-height: var(--part-label-height);
+}
+
+.part-create-form .form-label:not(.mb-0),
+.part-create-label {
+    margin-bottom: var(--part-label-gap);
+}
+
+.part-create-label {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.part-create-label .field-note {
+    display: inline-flex;
+}
+
+.part-create-form .form-control-sm:not(textarea):not([type="file"]),
+.part-create-form .form-select-sm {
+    height: var(--part-control-height);
+    min-height: var(--part-control-height);
+    padding-block: 0.25rem;
+}
+
+.part-create-form textarea.form-control-sm {
+    height: auto;
+    padding-block: 0.375rem;
+}
+
+.part-create-form .form-control-sm::placeholder {
+    font-size: 0.875rem !important;
+}
+
+.part-create-form .form-select-sm + .select2-container {
+    display: block;
+    width: 100% !important;
+}
+
+.part-create-form .form-select-sm + .select2-container .select2-selection--single {
+    height: var(--part-control-height) !important;
+    min-height: var(--part-control-height);
+    font-size: 0.875rem;
+}
+
+.part-create-form .form-select-sm + .select2-container .select2-selection__rendered {
+    line-height: calc(var(--part-control-height) - 2px);
+}
+
+.part-create-form .sinetec-image-picker__dropzone {
+    min-height: 104px;
+    gap: 3px;
+    padding: 8px;
+}
+
+.part-create-form .sinetec-image-picker__grid {
+    grid-template-columns: minmax(0, 270px);
+}
+
+.part-create-form .sinetec-image-picker__icon {
+    width: 30px;
+    height: 30px;
+    font-size: 18px;
+}
+
+.part-create-active {
+    min-height: var(--part-control-height);
+}
+
+.part-recipe-toggle {
+    min-height: var(--part-control-height);
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.5rem;
+    color: var(--text-primary-light);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.part-recipe-toggle .form-check-input {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+.part-recipe-materials {
+    overflow-x: auto;
+    padding: 2px 2px 4px;
+}
+
+.part-recipe-row {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) repeat(2, minmax(0, 2fr)) var(--part-control-height);
+    align-items: start;
+    gap: 0.5rem;
+    min-width: 34rem;
+}
+
+.part-recipe-head {
+    color: var(--text-secondary-light);
+}
+
+.part-recipe-field {
+    min-width: 0;
+}
+
+.part-recipe-row-action {
+    justify-self: end;
+}
+
+.part-recipe-unit-status {
+    grid-column: 1 / -1;
+}
+
+.part-recipe-estimate {
+    max-width: 32rem;
+}
+
+.part-recipe-estimate-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.part-recipe-estimate-warehouse,
+.part-recipe-estimate-controls .app-action-button {
+    height: var(--part-control-height);
+    margin: 0;
+}
+
+.part-recipe-estimate-controls .app-action-button {
+    padding-block: 0;
+}
+
+.part-recipe-remove {
+    width: var(--part-control-height);
+    padding-inline: 0;
+}
+
 /* Wholesale Sales: compact searchable invoice entry */
 .wholesale-customer-picker .select2-container {
     flex: 1 1 auto;

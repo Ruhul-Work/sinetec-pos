@@ -13,6 +13,7 @@ use App\Models\Production\ProductionExpenseCategory;
 use App\Services\Production\PartProductionService;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -192,27 +193,12 @@ class PartProductionController extends Controller
             'status' => PartProductionStatus::Draft,
         ]);
 
-        return $this->formView($batch, 'Create Part Production Batch', 'POST');
+        return $this->formView($batch, 'New Part Production Entry', 'POST');
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $this->validated($request);
-
-        try {
-            $batch = $this->productionService->createDraft(
-                $data['header'],
-                $data['consumptions'],
-                $data['expenses'],
-                $request->user()?->id,
-            );
-        } catch (InvalidPartProductionException $exception) {
-            return back()->withInput()->with('error', $exception->getMessage());
-        }
-
-        return redirect()
-            ->route('production.part-productions.show', $batch)
-            ->with('success', 'Part production draft created. Review stock availability and QC before completion.');
+        return $this->saveEntry($request);
     }
 
     public function show(int $partProduction): View
@@ -228,30 +214,55 @@ class PartProductionController extends Controller
     public function edit(int $partProduction): View
     {
         $batch = $this->record($partProduction);
-        abort_unless($batch->status === PartProductionStatus::Draft, 409, 'Only a Draft production batch can be edited.');
+        abort_unless($batch->status === PartProductionStatus::Draft, 409, 'Only a draft production entry can be edited.');
 
-        return $this->formView($batch, 'Edit Part Production Batch', 'PUT');
+        return $this->formView($batch, 'Edit Part Production Entry', 'PUT');
     }
 
     public function update(Request $request, int $partProduction): RedirectResponse
     {
-        $batch = $this->record($partProduction);
+        return $this->saveEntry($request, $this->record($partProduction));
+    }
+
+    private function saveEntry(Request $request, ?PartProductionBatch $entry = null): RedirectResponse
+    {
+        $post = $request->boolean('post');
+        if ($post) {
+            abort_unless($request->user()?->canDo('production.part-productions.complete', 'edit'), 403);
+        }
         $data = $this->validated($request);
+        $userId = $request->user()?->id;
 
         try {
-            $batch = $this->productionService->updateDraft(
-                $batch,
-                $data['header'],
-                $data['consumptions'],
-                $data['expenses'],
-            );
-        } catch (InvalidPartProductionException $exception) {
+            $entry = DB::transaction(function () use ($entry, $data, $post, $userId): PartProductionBatch {
+                if ($entry === null) {
+                    $entry = $this->productionService->createDraft($data['header'], $data['consumptions'], $data['expenses'], $userId);
+                } else {
+                    $entry = $this->productionService->updateDraft($entry, $data['header'], $data['consumptions'], $data['expenses']);
+                }
+
+                return $post ? $this->productionService->complete($entry, $userId) : $entry;
+            }, 3);
+        } catch (UniqueConstraintViolationException $exception) {
+            if ($entry !== null || empty($data['header']['creation_token'])) {
+                throw $exception;
+            }
+            $entry = PartProductionBatch::query()
+                ->where('creation_token', $data['header']['creation_token'])
+                ->where('created_by', $userId)
+                ->when(current_branch_id(), fn (EloquentBuilder $query, int $branchId) => $query->where('branch_id', $branchId))
+                ->first();
+            if ($entry === null) {
+                throw $exception;
+            }
+
+            return redirect()->route('production.part-productions.show', $entry)->with('success', 'This entry was already saved.');
+        } catch (InvalidPartProductionException|StockPostingException $exception) {
             return back()->withInput()->with('error', $exception->getMessage());
         }
 
-        return redirect()
-            ->route('production.part-productions.show', $batch)
-            ->with('success', 'Part production draft updated successfully.');
+        return redirect()->route('production.part-productions.show', $entry)
+            ->with('success', $post ? 'Production entry posted. Stock updated.' : 'Production draft saved.');
     }
 
     public function complete(Request $request, int $partProduction): RedirectResponse
@@ -303,6 +314,20 @@ class PartProductionController extends Controller
         }
 
         $partBom->loadMissing('part.baseUnit');
+        $defaults = [];
+        foreach (['DIRECT_LABOUR' => $partBom->labour_unit_rate, 'PRODUCTION_POWER' => $partBom->electricity_unit_rate] as $code => $rate) {
+            if ($rate !== null && bccomp($rate, '0', 6) > 0) {
+                $defaults[$code] = $rate;
+            }
+        }
+        $defaultExpenses = ProductionExpenseCategory::query()->where('is_active', true)
+            ->whereIn('code', array_keys($defaults))->orderBy('id')->get(['id', 'code'])
+            ->map(fn (ProductionExpenseCategory $category): array => [
+                'production_expense_category_id' => $category->id,
+                'allocation_basis' => 'PER_UNIT',
+                'unit_rate' => $defaults[$category->code],
+                'cost_quantity' => $request->input('planned_quantity'),
+            ])->all();
 
         return response()->json([
             'bom' => [
@@ -317,6 +342,7 @@ class PartProductionController extends Controller
                 $request->input('planned_quantity'),
                 $warehouseId,
             ),
+            'default_expenses' => $defaultExpenses,
         ]);
     }
 
@@ -398,10 +424,11 @@ class PartProductionController extends Controller
                 }
             })],
             'production_date' => ['required', 'date'],
-            'planned_quantity' => ['required', 'numeric', 'gt:0', 'max:99999999999999.999999'],
-            'good_quantity' => ['required', 'numeric', 'min:0', 'max:99999999999999.999999'],
-            'reject_quantity' => ['required', 'numeric', 'min:0', 'max:99999999999999.999999'],
-            'qc_status' => ['required', Rule::enum(ProductionQcStatus::class)],
+            'planned_quantity' => ['nullable', 'numeric', 'gt:0', 'decimal:0,6', 'max:99999999999999.999999'],
+            'creation_token' => ['nullable', 'uuid'],
+            'good_quantity' => ['required', 'numeric', 'min:0', 'decimal:0,6', 'max:99999999999999.999999'],
+            'reject_quantity' => ['nullable', 'numeric', 'min:0', 'decimal:0,6', 'max:99999999999999.999999'],
+            'qc_status' => ['nullable', Rule::enum(ProductionQcStatus::class)],
             'qc_note' => ['nullable', 'string', 'max:5000'],
             'consumptions' => ['required', 'array', 'min:1'],
             'consumptions.*.raw_material_id' => ['required', 'integer', 'distinct'],
@@ -422,10 +449,13 @@ class PartProductionController extends Controller
                 'input_warehouse_id' => (int) $data['input_warehouse_id'],
                 'output_warehouse_id' => (int) $data['output_warehouse_id'],
                 'production_date' => $data['production_date'],
-                'planned_quantity' => $data['planned_quantity'],
+                'planned_quantity' => $data['planned_quantity'] ?? bcadd((string) $data['good_quantity'], (string) ($data['reject_quantity'] ?? 0), 6),
+                'creation_token' => $data['creation_token'] ?? null,
                 'good_quantity' => $data['good_quantity'],
-                'reject_quantity' => $data['reject_quantity'],
-                'qc_status' => $data['qc_status'],
+                'reject_quantity' => $data['reject_quantity'] ?? 0,
+                'qc_status' => $data['qc_status'] ?? ProductionQcStatus::fromQuantities(
+                    (string) $data['good_quantity'], (string) ($data['reject_quantity'] ?? 0),
+                )->value,
                 'qc_note' => $data['qc_note'] ?? null,
             ],
             'consumptions' => $data['consumptions'],

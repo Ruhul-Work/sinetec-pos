@@ -56,8 +56,6 @@
     </div>
   </div>
 
-  @if(session('success'))<div class="alert alert-success d-flex align-items-center gap-2"><iconify-icon icon="mdi:check-circle-outline" class="text-xl"></iconify-icon>{{ session('success') }}</div>@endif
-
   <div class="card mb-24">
     <div class="card-header"><h5 class="card-title mb-0">Recipe Details</h5></div>
     <div class="card-body">
@@ -65,6 +63,14 @@
         <div class="col-md-3"><span class="text-muted d-block">Part</span><strong>{{ $partBom->part?->name }}</strong></div>
         <div class="col-md-2"><span class="text-muted d-block">Version</span><code>{{ $partBom->version }}</code></div>
         <div class="col-md-2"><span class="text-muted d-block">Output Quantity</span><strong>{{ rtrim(rtrim(number_format((float) $partBom->output_quantity, 6, '.', ''), '0'), '.') }} {{ $partBom->part?->baseUnit?->code }}</strong></div>
+        @foreach (['Labour per Output Unit' => $partBom->labour_unit_rate, 'Electricity per Output Unit' => $partBom->electricity_unit_rate] as $label => $rate)
+          @if ($rate !== null)
+            <div class="col-md-3">
+              <span class="text-muted d-block">{{ $label }}</span>
+              <strong>{{ $rate }} BDT</strong>
+            </div>
+          @endif
+        @endforeach
         <div class="col-md-3">
           <span class="text-muted d-block">Effective Dates</span>
           {{ $partBom->effective_from?->format('d M Y') ?? '—' }}

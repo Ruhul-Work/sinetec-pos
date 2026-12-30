@@ -43,6 +43,7 @@ final class PartProductionService
             $context = $this->draftContext($header);
             $batch = PartProductionBatch::query()->create([
                 'batch_no' => $this->nextNumber(),
+                'creation_token' => $header['creation_token'] ?? null,
                 'part_bom_id' => $context['bom']->id,
                 'branch_id' => $context['input_warehouse']->branch_id,
                 'input_warehouse_id' => $context['input_warehouse']->id,
@@ -492,6 +493,11 @@ final class PartProductionService
 
     private function latestRawMaterialCost(int $materialId, int $warehouseId, string $productionDate): string
     {
+        return $this->warehouseMaterialRate($materialId, $warehouseId, $productionDate) ?? '0.0000';
+    }
+
+    public function warehouseMaterialRate(int $materialId, int $warehouseId, string $productionDate): ?string
+    {
         $cost = RawMaterialStockMovement::query()
             ->where('raw_material_id', $materialId)
             ->where('warehouse_id', $warehouseId)
@@ -502,7 +508,7 @@ final class PartProductionService
             ->orderByDesc('id')
             ->value('unit_cost');
 
-        return $cost === null ? '0.0000' : $this->decimal($cost, 4, true, 'Raw material unit cost');
+        return $cost === null ? null : $this->decimal($cost, 4, true, 'Raw material unit cost');
     }
 
     private function convertToBase(PartBomItem $item, string $quantity): string

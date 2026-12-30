@@ -79,12 +79,11 @@
             </ul>
         </div>
     @endif
-    @if (session('error'))
-        <div class="alert alert-danger">{{ session('error') }}</div>
-    @endif
-
-    <form method="POST" action="{{ $action }}" id="productAssemblyForm">
+    <form method="POST" action="{{ $action }}" id="productAssemblyForm" class="production-entry-form">
         @csrf
+        @unless ($editing)
+            <input type="hidden" name="creation_token" value="{{ old('creation_token', (string) \Illuminate\Support\Str::uuid()) }}">
+        @endunless
         @if ($editing)
             @method('PUT')
         @endif
@@ -94,9 +93,9 @@
                 <h5 class="card-title mb-0">Assembly Information</h5>
             </div>
             <div class="card-body">
-                <div class="row g-3">
-                    <div class="col-lg-5">
-                        <label class="form-label">Active Finished Product Recipe <span class="text-danger">*</span></label>
+                <div class="row g-3 production-entry-header-grid">
+                    <div class="col-md-6 col-lg-5">
+                        <label for="assemblyBom" class="form-label">Active Finished Product Recipe <span class="text-danger">*</span></label>
                         <select name="product_bom_id" id="assemblyBom" class="form-select form-select-sm js-s2" required>
                             <option value="">Select active Product Recipe</option>
                             @foreach ($boms as $bom)
@@ -107,26 +106,25 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-lg-3">
-                        <label class="form-label">Assembly Date <span class="text-danger">*</span></label>
-                        <input type="date" name="assembly_date" class="form-control form-control-sm"
+                    <div class="col-md-6 col-lg-3">
+                        <label for="assemblyDate" class="form-label">Assembly Date <span class="text-danger">*</span></label>
+                        <input type="date" id="assemblyDate" name="assembly_date" class="form-control form-control-sm"
                             value="{{ old('assembly_date', $batch->assembly_date?->format('Y-m-d')) }}" required>
                     </div>
-                    <div class="col-lg-2">
-                        <label class="form-label">Planned Output <span class="text-danger">*</span></label>
-                        <input type="number" name="planned_quantity" id="plannedQuantity"
-                            class="form-control form-control-sm text-end"
-                            value="{{ old('planned_quantity', $compact($batch->planned_quantity ?: 1)) }}" min="0.000001"
+                    <div class="col-6 col-lg-2">
+                        <label for="goodQuantity" class="form-label">Good Quantity <span class="text-danger">*</span></label>
+                        <input type="number" name="good_quantity" id="goodQuantity" class="form-control form-control-sm text-end"
+                            value="{{ old('good_quantity', $compact($batch->good_quantity)) }}" min="0"
                             step="0.000001" required>
                     </div>
-                    <div class="col-lg-2 d-flex align-items-end">
-                        <button type="button" id="loadBomPlan"
-                            class="btn btn-outline-primary btn-sm w-100 app-action-button justify-content-center">
-                            <iconify-icon icon="mdi:reload"></iconify-icon><span>Load Recipe</span>
-                        </button>
+                    <div class="col-6 col-lg-2">
+                        <label for="rejectQuantity" class="form-label">Reject Quantity</label>
+                        <input type="number" name="reject_quantity" id="rejectQuantity" class="form-control form-control-sm text-end"
+                            value="{{ old('reject_quantity', $compact($batch->reject_quantity)) }}" min="0"
+                            step="0.000001">
                     </div>
-                    <div class="col-lg-6">
-                        <label class="form-label">Component Warehouse <span class="text-danger">*</span></label>
+                    <div class="col-md-6 col-lg-5">
+                        <label for="inputWarehouse" class="form-label">Component Warehouse <span class="text-danger">*</span></label>
                         <select name="input_warehouse_id" id="inputWarehouse" class="form-select form-select-sm js-s2"
                             required>
                             <option value="">Select source warehouse</option>
@@ -138,8 +136,8 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-lg-6">
-                        <label class="form-label">Finished Product Warehouse <span class="text-danger">*</span></label>
+                    <div class="col-md-6 col-lg-5">
+                        <label for="outputWarehouse" class="form-label">Finished Product Warehouse <span class="text-danger">*</span></label>
                         <select name="output_warehouse_id" id="outputWarehouse" class="form-select form-select-sm js-s2"
                             required>
                             <option value="">Select output warehouse</option>
@@ -150,6 +148,13 @@
                                 </option>
                             @endforeach
                         </select>
+                    </div>
+                    <div class="col-md-auto col-lg-2 production-entry-recipe-action">
+                        <button type="button" id="loadBomPlan"
+                            class="btn btn-outline-primary btn-sm w-100 radius-8 app-action-button production-entry-load-recipe">
+                            <iconify-icon icon="mdi:reload" aria-hidden="true"></iconify-icon>
+                            <span>Load Recipe</span>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -213,46 +218,30 @@
 
         <div class="card">
             <div class="card-header">
-                <h5 class="card-title mb-0">Basic QC and Output</h5>
+                <h5 class="card-title mb-0">Production Note</h5>
             </div>
             <div class="card-body">
                 <div class="row g-3">
                     <div class="col-md-3">
-                        <label class="form-label">QC Status <span class="text-danger">*</span></label>
-                        <select name="qc_status" class="form-select form-select-sm js-s2" required>
-                            @foreach ($qcStatuses as $qc)
-                                <option value="{{ $qc->value }}" @selected(old('qc_status', $batch->qc_status?->value ?? 'PENDING') === $qc->value)>
-                                    {{ $qc->label() }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">Good Quantity <span class="text-danger">*</span></label>
-                        <input type="number" name="good_quantity" class="form-control form-control-sm text-end"
-                            value="{{ old('good_quantity', $compact($batch->good_quantity)) }}" min="0"
-                            step="0.000001" required>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">Reject Quantity <span class="text-danger">*</span></label>
-                        <input type="number" name="reject_quantity" class="form-control form-control-sm text-end"
-                            value="{{ old('reject_quantity', $compact($batch->reject_quantity)) }}" min="0"
-                            step="0.000001" required>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">QC Note</label>
-                        <input type="text" name="qc_note" class="form-control form-control-sm"
+                        <label for="assemblyQcNote" class="form-label">QC Note</label>
+                        <input type="text" id="assemblyQcNote" name="qc_note" class="form-control form-control-sm"
                             value="{{ old('qc_note', $batch->qc_note) }}" maxlength="5000">
                     </div>
                 </div>
             </div>
-            <div class="card-footer d-flex justify-content-center gap-3">
+            <div class="card-footer d-flex flex-wrap justify-content-center gap-3">
                 <a href="{{ route('production.product-assemblies.index') }}"
                     class="btn border border-danger-600 text-danger-600 px-40 app-action-button">Cancel</a>
-                <button class="btn btn-primary px-48 app-action-button app-primary-action">
+                <button type="submit" class="btn btn-outline-primary app-action-button">
                     <iconify-icon icon="mdi:content-save-outline"></iconify-icon>
                     <span>{{ $editing ? 'Update Draft' : 'Save Draft' }}</span>
                 </button>
+                  @perm('production.product-assemblies.complete', 'edit')
+                    <button type="submit" name="post" value="1" class="btn btn-primary app-action-button app-primary-action">
+                      <iconify-icon icon="mdi:check"></iconify-icon>
+                      <span>Post Production</span>
+                    </button>
+                  @endperm
             </div>
         </div>
     </form>
@@ -311,9 +300,10 @@
 
         function loadPlan() {
             const bomId = $('#assemblyBom').val();
-            if (!bomId || Number($('#plannedQuantity').val()) <= 0) return;
+            const output = (Number($('#goodQuantity').val() || 0) + Number($('#rejectQuantity').val() || 0)).toFixed(6);
+            if (!bomId || Number(output) <= 0) return;
             $.get(bomPlanUrl.replace('__BOM__', bomId), {
-                planned_quantity: $('#plannedQuantity').val(),
+                planned_quantity: output,
                 warehouse_id: $('#inputWarehouse').val() || null,
             }).done(function(response) {
                 renderConsumptions(response.consumptions || []);
@@ -356,7 +346,7 @@
                   aria-label="Cost basis"
                 >
                   <option value="PER_UNIT">Per Output Unit</option>
-                  <option value="BATCH" ${batchAmount ? 'selected' : ''}>Batch Total</option>
+                  <option value="BATCH" ${batchAmount ? 'selected' : ''}>Entry Total</option>
                 </select>
               </div>
               <div class="col-6 col-lg-1">
@@ -392,7 +382,7 @@
                   min="0.0001"
                   step="0.0001"
                   placeholder="0.00"
-                  aria-label="Batch amount"
+                  aria-label="Entry amount"
                 >
                 <input type="text" class="form-control form-control-sm text-end js-assembly-expense-total"
                   aria-label="Calculated line total" placeholder="0.0000" readonly>

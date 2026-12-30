@@ -42,3 +42,6 @@
 .DS_Store
 Thumbs.db
 
+#folder for local development
+/refarence/
+

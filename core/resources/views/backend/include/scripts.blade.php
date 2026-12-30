@@ -20,18 +20,22 @@
                 }
             });
 
-            if ($('.AjaxDataTable').length) {
-                const table = $('.AjaxDataTable').DataTable({
-                    dom: '<"dt-top d-flex flex-wrap align-items-center justify-content-between gap-2 mb-12"lfr>t<"dt-bottom d-flex flex-wrap align-items-center justify-content-between mt-12"ip>',
+            const $ajaxTables = $('.AjaxDataTable');
+            if ($ajaxTables.length) {
+                const nativeScroll = $ajaxTables.first().is('[data-native-table-scroll]');
+                const tableLayout = nativeScroll ? '<"dt-native-scroll"t>' : 't';
+                const table = $ajaxTables.DataTable({
+                    dom: '<"dt-top d-flex flex-wrap align-items-center justify-content-between gap-2 mb-12"lfr>' +
+                        tableLayout + '<"dt-bottom d-flex flex-wrap align-items-center justify-content-between mt-12"ip>',
                     ordering: true,
                     responsive: true,
                     stateSave: true,
                     order: [
                         [0, 'desc']
                     ],
-                    scrollY: '50vh',
-                    scrollX: true,
-                    scrollCollapse: true,
+                    scrollY: nativeScroll ? '' : '50vh',
+                    scrollX: !nativeScroll,
+                    scrollCollapse: !nativeScroll,
                     processing: true,
                     serverSide: true,
                     serverMethod: 'post',
@@ -200,10 +204,6 @@
                         });
                     }
                 });
-                $('#tableSearch input, #tableSearch').on('keyup change', function() {
-                    t.search($(this).val() || '').draw();
-                });
-
             }
 
             // Tooltips re-init after draw (error-safe)

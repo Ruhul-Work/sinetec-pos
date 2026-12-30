@@ -104,7 +104,19 @@ class PartTest extends TestCase
         $permissionId = DB::table('permissions')->where('key', 'inventory.parts')->value('id');
 
         $this->assertNotNull($permissionId);
-        $this->assertSame(8, DB::table('permission_routes')->where('permission_id', $permissionId)->count());
+        $this->assertEqualsCanonicalizing([
+            'inventory.parts.index',
+            'inventory.parts.create',
+            'inventory.parts.list.ajax',
+            'inventory.parts.recipe-estimate',
+            'inventory.parts.recipe-materials',
+            'inventory.parts.recipe-material-units',
+            'inventory.parts.store',
+            'inventory.parts.select2',
+            'inventory.parts.editModal',
+            'inventory.parts.update',
+            'inventory.parts.destroy',
+        ], DB::table('permission_routes')->where('permission_id', $permissionId)->pluck('route_name')->all());
     }
 
     /** @return array{PartCategory, Unit} */

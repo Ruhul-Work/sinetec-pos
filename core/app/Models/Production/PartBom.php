@@ -14,6 +14,8 @@ class PartBom extends Model
         'part_id',
         'version',
         'output_quantity',
+        'labour_unit_rate',
+        'electricity_unit_rate',
         'status',
         'effective_from',
         'effective_to',
@@ -24,6 +26,8 @@ class PartBom extends Model
 
     protected $casts = [
         'output_quantity' => 'decimal:6',
+        'labour_unit_rate' => 'decimal:6',
+        'electricity_unit_rate' => 'decimal:6',
         'effective_from' => 'date',
         'effective_to' => 'date',
         'validity_updated_at' => 'datetime',

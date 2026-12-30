@@ -20,6 +20,7 @@
     action="{{ route('production.product-boms.extend-validity', $productBom) }}"
     method="post"
     data-ajax="true"
+    class="product-bom-form"
   >
     @csrf
     @method('PATCH')

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\backend;
 use App\Http\Controllers\Controller;
 use App\Models\backend\Part;
 use App\Models\backend\RawMaterial;
-use App\Models\backend\Unit;
 use App\Models\Production\PartBom;
 use App\Services\Production\PartBomService;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,7 +12,6 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -273,55 +271,7 @@ class PartBomController extends Controller
 
     public function rawMaterialUnits(RawMaterial $rawMaterial): JsonResponse
     {
-        abort_unless($rawMaterial->is_active, 404);
-
-        $baseUnit = Unit::query()
-            ->whereKey($rawMaterial->base_unit_id)
-            ->where('is_active', true)
-            ->firstOrFail(['id', 'name', 'code', 'precision']);
-
-        $alternativeUnits = DB::table('raw_material_units as mapping')
-            ->join('units as unit', 'unit.id', '=', 'mapping.unit_id')
-            ->where('mapping.raw_material_id', $rawMaterial->id)
-            ->whereIn('mapping.usage_type', ['PRODUCTION', 'ALL'])
-            ->where('unit.is_active', true)
-            ->whereNull('unit.deleted_at')
-            ->orderBy('unit.name')
-            ->get([
-                'unit.id',
-                'unit.name',
-                'unit.code',
-                'unit.precision',
-                'mapping.conversion_to_base',
-            ]);
-
-        $units = collect([[
-            'id' => $baseUnit->id,
-            'text' => "{$baseUnit->name} ({$baseUnit->code}) — Base unit",
-            'factor' => '1',
-            'precision' => $baseUnit->precision,
-            'is_base' => true,
-        ]]);
-
-        foreach ($alternativeUnits as $unit) {
-            $units->push([
-                'id' => $unit->id,
-                'text' => "{$unit->name} ({$unit->code})",
-                'factor' => (string) $unit->conversion_to_base,
-                'precision' => $unit->precision,
-                'is_base' => false,
-            ]);
-        }
-
-        return response()->json([
-            'material' => [
-                'id' => $rawMaterial->id,
-                'name' => $rawMaterial->name,
-                'code' => $rawMaterial->material_code,
-                'base_unit' => "{$baseUnit->name} ({$baseUnit->code})",
-            ],
-            'units' => $units,
-        ]);
+        return response()->json($this->partBomService->materialUnits($rawMaterial));
     }
 
     private function formView(PartBom $partBom, string $title, string $method): View
@@ -356,6 +306,8 @@ class PartBomController extends Controller
                     ->ignore($partBom?->id),
             ],
             'output_quantity' => ['required', 'numeric', 'gt:0', 'max:99999999999999.999999'],
+            'labour_unit_rate' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,6', 'max:99999999999999'],
+            'electricity_unit_rate' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,6', 'max:99999999999999'],
             'effective_from' => ['nullable', 'date'],
             'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],
             'lines' => ['required', 'array', 'min:1'],
@@ -375,7 +327,7 @@ class PartBomController extends Controller
                 'output_quantity' => $data['output_quantity'],
                 'effective_from' => $data['effective_from'] ?? null,
                 'effective_to' => $data['effective_to'] ?? null,
-            ],
+            ] + array_intersect_key($data, array_flip(['labour_unit_rate', 'electricity_unit_rate'])),
             'lines' => collect($data['lines'])
                 ->map(fn (array $line): array => [
                     'raw_material_id' => (int) $line['raw_material_id'],

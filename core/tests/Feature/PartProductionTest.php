@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\Production\PartProductionStatus;
 use App\Exceptions\Inventory\InsufficientStockException;
+use App\Http\Controllers\backend\PartController;
 use App\Http\Controllers\backend\PartProductionController;
 use App\Models\backend\Branch;
 use App\Models\backend\Part;
 use App\Models\backend\PartCategory;
+use App\Models\backend\ProductAttribute;
 use App\Models\backend\RawMaterial;
 use App\Models\backend\RawMaterialCategory;
 use App\Models\backend\Role;
@@ -24,11 +26,99 @@ use Database\Seeders\ProductionFoundationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class PartProductionTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_part_form_creates_initial_recipe_and_posts_a_production_entry_once(): void
+    {
+        $setup = $this->productionSetup('10');
+        $this->seed(ProductionFoundationSeeder::class);
+        $user = $this->superUser();
+        $color = ProductAttribute::create(['kind' => 'color', 'name' => 'Black', 'name_key' => 'black']);
+        $line = ['raw_material_id' => $setup['raw_material']->id, 'unit_id' => $setup['unit']->id];
+        $request = Request::create('/', 'POST', [
+            'part_code' => 'NEW-PT',
+            'name' => 'New Part',
+            'part_category_id' => $setup['part']->part_category_id,
+            'base_unit_id' => $setup['unit']->id,
+            'is_active' => true,
+            'procurement_mode' => 'MAKE',
+            'color_id' => $color->id,
+            'create_initial_recipe' => true,
+            'output_quantity' => '1',
+            'labour_unit_rate' => '2',
+            'electricity_unit_rate' => '0.5',
+            'lines' => [$line + ['required_quantity' => '1']],
+        ]);
+        $request->setUserResolver(fn () => $user);
+        $this->actingAs($user)->get(route('inventory.parts.create'))->assertOk()
+            ->assertSee('Part Details')->assertSee('Initial Recipe');
+        $this->getJson(route('inventory.parts.recipe-materials'))
+            ->assertOk()->assertJsonPath('results.0.id', $setup['raw_material']->id);
+        $this->getJson(route('inventory.parts.recipe-material-units', $setup['raw_material']))
+            ->assertOk()->assertJsonPath('units.0.id', $setup['unit']->id);
+        $this->from(route('inventory.parts.create'))
+            ->post(route('inventory.parts.store'), array_replace($request->all(), ['name' => '', 'form_context' => 'page']))
+            ->assertRedirect(route('inventory.parts.create'))->assertSessionHasErrors('name');
+        $parts = app(PartController::class);
+        $estimateRequest = Request::create('/', 'POST', $request->all() + ['warehouse_id' => $setup['warehouse']->id]);
+        $estimateRequest->setUserResolver(fn () => $user);
+        $recipes = app(PartBomService::class);
+        $this->assertNull($parts->recipeEstimate($estimateRequest, $recipes)->getData(true)['material_unit_cost']);
+        RawMaterialStockMovement::query()->create([
+            'raw_material_id' => $setup['raw_material']->id,
+            'branch_id' => $setup['branch']->id,
+            'warehouse_id' => $setup['warehouse']->id,
+            'movement_at' => now(),
+            'movement_type' => 'OPENING',
+            'direction' => 'IN',
+            'quantity' => '10',
+            'unit_cost' => '3',
+            'source_type' => 'test_opening',
+            'source_id' => 1,
+            'posting_key' => 'test:initial-recipe-cost',
+        ]);
+        $this->assertSame('3.000000', $parts->recipeEstimate($estimateRequest, $recipes)->getData(true)['material_unit_cost']);
+        $this->postJson(route('inventory.parts.recipe-estimate'), array_replace($estimateRequest->all(), ['output_quantity' => '2']))
+            ->assertOk()
+            ->assertJsonPath('material_unit_cost', '1.500000')
+            ->assertJsonPath('estimated_unit_cost', '4.0000')
+            ->assertJsonPath('estimated_recipe_total', '8.0000');
+        $this->post(route('inventory.parts.store'), $request->all() + ['form_context' => 'page'])
+            ->assertRedirect(route('inventory.parts.index'))->assertSessionHas('recipe_url');
+        $partId = Part::query()->where('part_code', 'NEW-PT')->sole()->id;
+        $this->assertDatabaseHas('parts', ['id' => $partId, 'color_id' => $color->id]);
+        $bom = PartBom::query()->where('part_id', $partId)->sole();
+        $this->assertSame('DRAFT', $bom->status);
+        $this->assertSame('0.500000', $bom->electricity_unit_rate);
+        $bom = $recipes->activate($bom);
+        $controller = app(PartProductionController::class);
+        $plan = $controller->bomPlan(Request::create('/', 'GET', ['planned_quantity' => '2']), $bom)->getData(true);
+        $this->assertSame(['2.000000', '0.500000'], array_column($plan['default_expenses'], 'unit_rate'));
+
+        $post = Request::create('/', 'POST', [
+            'part_bom_id' => $bom->id,
+            'input_warehouse_id' => $setup['warehouse']->id,
+            'output_warehouse_id' => $setup['warehouse']->id,
+            'production_date' => today()->toDateString(),
+            'good_quantity' => '2',
+            'consumptions' => [$line + ['quantity' => '2']],
+            'expenses' => $plan['default_expenses'],
+            'creation_token' => (string) Str::uuid(),
+            'post' => 1,
+        ]);
+        $post->setUserResolver(fn () => $user);
+        $first = $controller->store($post);
+        $retry = $controller->store($post);
+        $entry = PartProductionBatch::query()->sole();
+        $this->assertSame(PartProductionStatus::Completed, $entry->status);
+        $this->assertSame($first->getTargetUrl(), $retry->getTargetUrl());
+        $this->assertDatabaseCount('part_stock_movements', 1);
+    }
 
     public function test_completing_part_production_consumes_raw_material_and_receives_good_part(): void
     {

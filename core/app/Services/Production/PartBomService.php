@@ -4,6 +4,7 @@ namespace App\Services\Production;
 
 use App\Models\backend\Part;
 use App\Models\backend\RawMaterial;
+use App\Models\backend\Unit;
 use App\Models\Production\PartBom;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,8 @@ use Illuminate\Validation\ValidationException;
 
 class PartBomService
 {
+    public function __construct(private readonly PartProductionService $production) {}
+
     public function createDraft(array $header, array $lines, ?int $userId): PartBom
     {
         return DB::transaction(function () use ($header, $lines, $userId): PartBom {
@@ -21,6 +24,8 @@ class PartBomService
                 'part_id' => $part->id,
                 'version' => $header['version'],
                 'output_quantity' => $this->quantity($header['output_quantity'], 'Output quantity'),
+                'labour_unit_rate' => $header['labour_unit_rate'] ?? null,
+                'electricity_unit_rate' => $header['electricity_unit_rate'] ?? null,
                 'status' => 'DRAFT',
                 'effective_from' => $header['effective_from'] ?: null,
                 'effective_to' => $header['effective_to'] ?: null,
@@ -47,7 +52,7 @@ class PartBomService
                 'output_quantity' => $this->quantity($header['output_quantity'], 'Output quantity'),
                 'effective_from' => $header['effective_from'] ?: null,
                 'effective_to' => $header['effective_to'] ?: null,
-            ]);
+            ] + array_intersect_key($header, array_flip(['labour_unit_rate', 'electricity_unit_rate'])));
 
             $bom->items()->delete();
             $this->insertLines($bom, $normalizedLines);
@@ -159,6 +164,87 @@ class PartBomService
             $this->assertDraft($bom);
             $bom->delete();
         });
+    }
+
+    public function materialUnits(RawMaterial $rawMaterial): array
+    {
+        abort_unless($rawMaterial->is_active, 404);
+
+        $baseUnit = Unit::query()
+            ->whereKey($rawMaterial->base_unit_id)
+            ->where('is_active', true)
+            ->firstOrFail(['id', 'name', 'code', 'precision']);
+
+        $alternativeUnits = DB::table('raw_material_units as mapping')
+            ->join('units as unit', 'unit.id', '=', 'mapping.unit_id')
+            ->where('mapping.raw_material_id', $rawMaterial->id)
+            ->whereIn('mapping.usage_type', ['PRODUCTION', 'ALL'])
+            ->where('unit.is_active', true)
+            ->whereNull('unit.deleted_at')
+            ->orderBy('unit.name')
+            ->get([
+                'unit.id',
+                'unit.name',
+                'unit.code',
+                'unit.precision',
+                'mapping.conversion_to_base',
+            ]);
+
+        $units = collect([[
+            'id' => $baseUnit->id,
+            'text' => "{$baseUnit->name} ({$baseUnit->code}) — Base unit",
+            'factor' => '1',
+            'precision' => $baseUnit->precision,
+            'is_base' => true,
+        ]]);
+
+        foreach ($alternativeUnits as $unit) {
+            $units->push([
+                'id' => $unit->id,
+                'text' => "{$unit->name} ({$unit->code})",
+                'factor' => (string) $unit->conversion_to_base,
+                'precision' => $unit->precision,
+                'is_base' => false,
+            ]);
+        }
+
+        return [
+            'material' => [
+                'id' => $rawMaterial->id,
+                'name' => $rawMaterial->name,
+                'code' => $rawMaterial->material_code,
+                'base_unit' => "{$baseUnit->name} ({$baseUnit->code})",
+            ],
+            'units' => $units,
+        ];
+    }
+
+    public function estimateRecipeCost(array $recipe, int $warehouseId): ?array
+    {
+        $output = $this->quantity($recipe['output_quantity'], 'Output quantity');
+        $materialTotal = '0';
+        foreach ($this->normalizeLines($recipe['lines']) as $line) {
+            $rate = $this->production->warehouseMaterialRate(
+                $line['raw_material_id'], $warehouseId, today()->toDateString(),
+            );
+            if ($rate === null) {
+                return null;
+            }
+            $wastage = bcadd('1', bcdiv((string) $line['wastage_percent'], '100', 10), 10);
+            $quantity = bcmul($line['base_quantity'], $wastage, 10);
+            $materialTotal = bcadd($materialTotal, bcmul($quantity, $rate, 10), 10);
+        }
+
+        $otherUnitCost = bcadd((string) ($recipe['labour_unit_rate'] ?? 0), (string) ($recipe['electricity_unit_rate'] ?? 0), 6);
+        $materialUnitCost = bcdiv($materialTotal, $output, 10);
+        $recipeTotal = bcadd($materialTotal, bcmul($otherUnitCost, $output, 10), 10);
+
+        return [
+            'output_quantity' => $output,
+            'material_unit_cost' => bcadd($materialUnitCost, '0.0000005', 6),
+            'estimated_unit_cost' => bcadd(bcadd($materialUnitCost, $otherUnitCost, 10), '0.00005', 4),
+            'estimated_recipe_total' => bcadd($recipeTotal, '0.00005', 4),
+        ];
     }
 
     private function normalizeLines(array $lines): array

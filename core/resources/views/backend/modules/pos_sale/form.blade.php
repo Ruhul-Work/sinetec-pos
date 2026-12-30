@@ -1060,13 +1060,8 @@
       });
 
       $(document).on('click', '.js-pos-quantity-step', function() {
-        const $line = $(this).closest('.pos-cart-line');
-        const $quantity = $line.find('.js-pos-quantity');
-        const precision = Math.max(0, Math.min(6, Number($line.find('.js-pos-unit').attr('data-selected-precision') || 0)));
-        const step = precision === 0 ? 1 : Number(`0.${'0'.repeat(precision - 1)}1`);
-        const direction = Number($(this).data('direction'));
-        const nextValue = Math.max(step, Number($quantity.val() || 0) + direction * step);
-        $quantity.val(nextValue.toFixed(precision)).trigger('input');
+        const quantity = $(this).closest('.pos-cart-line').find('.js-pos-quantity')[0];
+        QuantityInput.adjust(quantity, Number(this.dataset.direction));
       });
 
       $(document).on('change', '.js-pos-unit', function() {

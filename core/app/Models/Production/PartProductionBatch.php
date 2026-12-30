@@ -18,6 +18,7 @@ class PartProductionBatch extends Model
 {
     protected $fillable = [
         'batch_no',
+        'creation_token',
         'part_bom_id',
         'branch_id',
         'input_warehouse_id',

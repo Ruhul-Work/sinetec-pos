@@ -51,6 +51,7 @@ final class ProductAssemblyService
             $context = $this->draftContext($header);
             $batch = ProductAssemblyBatch::query()->create([
                 'batch_no' => $this->nextNumber(),
+                'creation_token' => $header['creation_token'] ?? null,
                 'product_bom_id' => $context['bom']->id,
                 'branch_id' => $context['input_warehouse']->branch_id,
                 'input_warehouse_id' => $context['input_warehouse']->id,

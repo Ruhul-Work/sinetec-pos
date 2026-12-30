@@ -18,6 +18,7 @@ class Part extends Model
         'barcode',
         'name',
         'part_category_id',
+        'color_id',
         'base_unit_id',
         'brand_id',
         'procurement_mode',

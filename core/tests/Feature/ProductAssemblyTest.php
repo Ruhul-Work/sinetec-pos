@@ -14,6 +14,7 @@ use App\Models\backend\Part;
 use App\Models\backend\PartCategory;
 use App\Models\backend\RawMaterial;
 use App\Models\backend\RawMaterialCategory;
+use App\Models\backend\Role;
 use App\Models\backend\Unit;
 use App\Models\backend\User;
 use App\Models\backend\Warehouse;
@@ -22,6 +23,7 @@ use App\Models\Inventory\PartStockMovement;
 use App\Models\Inventory\RawMaterialStockBalance;
 use App\Models\Inventory\RawMaterialStockMovement;
 use App\Models\Production\PartBom;
+use App\Models\Production\ProductAssemblyBatch;
 use App\Models\Production\ProductBom;
 use App\Models\Production\ProductionExpenseCategory;
 use App\Services\Production\AssemblyCostSheetService;
@@ -36,6 +38,26 @@ use Tests\TestCase;
 class ProductAssemblyTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_final_assembly_can_post_an_entry_without_a_separate_draft_step(): void
+    {
+        $setup = $this->setupAssembly('10', '8');
+        $user = new User;
+        $user->setRelation('role', new Role(['is_super' => true]));
+        $header = $this->header($setup, '2', '2');
+        unset($header['planned_quantity'], $header['qc_status'], $header['reject_quantity']);
+        $request = Request::create('/', 'POST', $header + [
+            'post' => 1,
+            'consumptions' => $this->consumptions($setup, '2', '4'),
+        ]);
+        $request->setUserResolver(fn () => $user);
+        $response = app(ProductAssemblyController::class)->store($request);
+        $entry = ProductAssemblyBatch::query()->sole();
+        $this->assertSame(ProductAssemblyStatus::Completed, $entry->status);
+        $this->assertSame('2.000000', $entry->planned_quantity);
+        $this->assertSame(route('production.product-assemblies.show', $entry), $response->getTargetUrl());
+        $this->assertDatabaseCount('finished_product_stock_movements', 1);
+    }
 
     public function test_completion_consumes_mixed_components_and_receives_finished_product(): void
     {

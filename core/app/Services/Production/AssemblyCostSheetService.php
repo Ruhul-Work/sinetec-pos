@@ -73,7 +73,7 @@ final class AssemblyCostSheetService
                 'label' => $expense->category_name ?? $expense->category?->name ?? 'Assembly cost',
                 'note' => $expense->note,
                 'source' => 'Final Assembly',
-                'unit' => $expense->allocation_basis === 'PER_UNIT' ? $outputUnit : 'Batch',
+                'unit' => $expense->allocation_basis === 'PER_UNIT' ? $outputUnit : 'Entry',
                 'rate' => $expense->unit_rate,
                 'quantity' => $expense->cost_quantity,
                 'amount' => $expense->amount,
@@ -119,7 +119,7 @@ final class AssemblyCostSheetService
             $write = static fn (array $row) => fputcsv($output, $row, ',', '"', '');
 
             $write(['Cost & Pricing Sheet', 'BDT']);
-            $write(['Assembly Batch', $this->csvText($batch->batch_no)]);
+            $write(['Production Ref.', $this->csvText($batch->batch_no)]);
             $write(['Product', $this->csvText($product?->name)]);
             $write(['Product SKU', $this->csvText($product?->product_code)]);
             $write(['Recipe Version', $this->csvText($batch->bom?->version)]);

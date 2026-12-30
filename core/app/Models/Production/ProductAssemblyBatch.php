@@ -15,6 +15,7 @@ class ProductAssemblyBatch extends Model
 {
     protected $fillable = [
         'batch_no',
+        'creation_token',
         'product_bom_id',
         'branch_id',
         'input_warehouse_id',

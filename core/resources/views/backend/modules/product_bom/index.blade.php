@@ -27,13 +27,6 @@
     </ul>
   </div>
 
-  @if (session('success'))
-    <div class="alert alert-success d-flex align-items-center gap-2">
-      <iconify-icon icon="mdi:check-circle-outline" class="text-xl"></iconify-icon>
-      {{ session('success') }}
-    </div>
-  @endif
-
   <div class="card basic-data-table">
     <div class="card-header d-flex align-items-center justify-content-between gap-3 flex-wrap">
       <div class="d-flex align-items-center gap-2">

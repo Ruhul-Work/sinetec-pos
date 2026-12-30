@@ -552,3 +552,38 @@ project: Sinetec POS
 3. Moved Product Attributes to the shared Ajax DataTable with search, sorting, pagination and kind filters. Matched the edit button to the template and added a subtitle, breadcrumb and info note.
 4. Updated the POS gallery to show individual SKUs for variant-name and code searches and for Model, Type or Color filters. Preserved grouped cards for family-name searches and default browsing.
 5. Removed the Category filter from the variant popup and switched its remaining filters to searchable Select2 dropdowns. Adjusted dropdown spacing and height.
+
+---
+
+## Date: 2026-12-13
+
+**ID:** BFT4
+
+project: Sinetec POS
+
+1. Updated the POS filter dropdowns to show placeholders specific to each attribute.
+2. Moved Add Part to a standalone page with compact fields and Color selection. Kept basic Part editing in the existing modal.
+3. Added optional Draft Recipe V1 creation from the Add Part page, with raw material lookup, production units, wastage, labour and electricity rates.
+4. Added a warehouse-based recipe estimate with raw material cost per unit, estimated cost per unit and total cost for the recipe output quantity. Formatted the preview to three decimal places.
+5. Simplified Part Production and Final Assembly to an entry-based flow. Retained Good and Reject quantities, derived QC status from them, and kept Save Draft and direct posting for authorized users.
+6. Polished the Add Part and Part Production layouts, including recipe headers, warehouse actions, cost-entry precision and compact consumption, cost and note fields. Verified the Part and Production flows with focused tests.
+
+---
+
+## Date: 2026-12-14
+
+**ID:** BFT4
+
+project: Sinetec POS
+
+1. Rearranged the Edit Part modal. Moved Color above Description, made Name half-width and aligned Active beside Image. — approx. 30 min
+2. Removed duplicate page alerts from Parts, Recipes, Part Production and Final Assembly. Kept SweetAlert notifications and moved the draft recipe review action to the Parts List toolbar. — approx. 30 min
+3. Aligned the Assembly Information card and applied compact inputs across Final Assembly and Finished Product Recipe forms. — approx. 45 min
+4. Fixed the Finished Product List loading loop by switching to browser scrolling. Verified in Chrome that all five products loaded. — approx. 45 min
+5. Made the Finished Product Create and Edit modals compact and placed Brand, Default Retail Price and Default Wholesale Price in equal-width columns. — approx. 30 min
+6. Standardized quantity arrows, plus/minus buttons and focused mouse-wheel changes to one unit. Allowed manual entry up to three decimal places and verified the behavior with JavaScript checks and 80 related tests. — approx. 1 hour 30 min
+7. Reviewed the Production Entry workflow and the client’s Add Part costing requirements. Renamed the total cost labels in the Monthly Part Production and Monthly Assembly reports. — approx. 30 min
+8. Meeting with sinetec team -1 hour .
+9. Deploy EnglishMojaCRM and Sinetec POS project - 1 hour 
+
+**Total:** Approx. 5 hours

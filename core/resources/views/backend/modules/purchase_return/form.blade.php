@@ -81,7 +81,9 @@
   $('#returnCatalogSearch').on('input', renderCatalog);
   $(document).on('click', '#returnCatalog .po-catalog-card, #returnCatalog .po-card-add', function(event) { event.preventDefault(); event.stopPropagation(); const item = catalogItems.get(String($(this).closest('.po-catalog-card').data('key'))); if (item) addItem(item); });
   $(document).on('input change', '.js-return-quantity', function() { const max = Number($(this).attr('max') || 0), value = Number($(this).val() || 0); if (max > 0 && value > max) $(this).val(max); recalc(); });
-  $(document).on('click', '.js-return-quantity-step', function() { const $input = $(this).siblings('.js-return-quantity'), step = Number($input.attr('step') || 1), max = Number($input.attr('max') || 0), current = Number($input.val() || 0), decimals = (String(step).split('.')[1] || '').length; let next = Math.max(step, current + Number($(this).data('direction')) * step); if (max > 0) next = Math.min(max, next); $input.val(next.toFixed(decimals)).trigger('input'); });
+  $(document).on('click', '.js-return-quantity-step', function() {
+    QuantityInput.adjust($(this).siblings('.js-return-quantity')[0], Number(this.dataset.direction));
+  });
   $(document).on('click', '.btn-remove-return-line', function() { $(this).closest('.js-return-line').remove(); recalc(); });
   $('#clearReturnItems').on('click', function() { if (!$('#returnLines .js-return-line').length) return; if (window.Swal) Swal.fire({icon:'question',title:'Clear return items?',showCancelButton:true,confirmButtonText:'Yes, clear',confirmButtonColor:'#dc3545'}).then(result => { if (result.isConfirmed) clearLines(); }); else if (confirm('Clear all return items?')) clearLines(); });
 })(jQuery);

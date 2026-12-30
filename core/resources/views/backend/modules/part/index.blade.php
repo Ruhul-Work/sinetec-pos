@@ -41,14 +41,17 @@
           @include('backend.include.buttons')
         </ul>
 
-        @perm('inventory.parts.store', 'add')
-          <button class="d-flex btn btn-primary btn-sm px-12 py-8 radius-8 AjaxModal"
-                  data-ajax-modal="{{ route('inventory.parts.createModal') }}"
-                  data-size="lg"
-                  data-onload="PartsIndex.onLoad"
-                  data-onsuccess="PartsIndex.onSaved">
+        @if (session('recipe_url'))
+          <a href="{{ session('recipe_url') }}" class="btn btn-outline-primary btn-sm app-action-button">
+            Review and activate
+          </a>
+        @endif
+
+        @perm('inventory.parts.create', 'add')
+          <a class="d-flex btn btn-primary btn-sm px-12 py-8 radius-8 app-action-button"
+            href="{{ route('inventory.parts.create') }}">
             <iconify-icon icon="ic:baseline-plus" class="text-xl"></iconify-icon> Add Part
-          </button>
+          </a>
         @endperm
       </div>
     </div>
@@ -87,6 +90,7 @@
       $('#partsTable').DataTable().ajax.reload(null, false);
     }
   };
+
 
   $(document).on('preXhr.dt', '#partsTable', function(e, settings, data) {
     data.procurement_mode = $('#partProcurementModeFilter').val();

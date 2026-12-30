@@ -45,7 +45,7 @@
           <dd>{{ $product?->product_code ?? '—' }}</dd>
         </div>
         <div>
-          <dt>Assembly Batch</dt>
+          <dt>Production Ref.</dt>
           <dd>{{ $batch->batch_no }}</dd>
         </div>
         <div>
@@ -157,9 +157,9 @@
           <dd>{{ $sheet['net_gain_percent'] === null ? '—' : $number($sheet['net_gain_percent']).'%' }}</dd>
         </div>
       </dl>
-      <p>MRP uses the retail price. DP uses the wholesale price. Gain compares DP revenue with the batch cost.</p>
+      <p>MRP uses the retail price. DP uses the wholesale price. Gain compares DP revenue with the production cost.</p>
       @if ($sheet['uses_current_prices'])
-        <p>This older batch uses prices currently set on the product.</p>
+        <p>This older entry uses prices currently set on the product.</p>
       @endif
     </section>
   </main>

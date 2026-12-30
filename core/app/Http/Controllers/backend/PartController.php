@@ -3,13 +3,22 @@
 namespace App\Http\Controllers\backend;
 
 use App\Http\Controllers\Controller;
+use App\Models\backend\Brand;
 use App\Models\backend\Part;
+use App\Models\backend\PartCategory;
+use App\Models\backend\ProductAttribute;
+use App\Models\backend\RawMaterial;
+use App\Models\backend\Unit;
+use App\Models\backend\Warehouse;
+use App\Services\Production\PartBomService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
 
@@ -160,14 +169,33 @@ class PartController extends Controller
         ]);
     }
 
-    public function createModal(): View
+    public function create(Request $request): View
     {
-        return view('backend.modules.part.modal', [
-            'part' => null,
+        $oldLines = collect((array) $request->old('lines', []))->filter(fn ($line): bool => is_array($line));
+        $materials = RawMaterial::query()->where('is_active', true)
+            ->whereIn('id', $oldLines->pluck('raw_material_id')->filter(fn ($id): bool => is_numeric($id)))
+            ->get(['id', 'name', 'material_code'])->keyBy('id');
+
+        return view('backend.modules.part.create', [
+            'colors' => ProductAttribute::options()->get('color', collect()),
+            'categories' => PartCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
+            'units' => Unit::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
+            'brands' => Brand::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'initialLines' => $oldLines->map(function (array $line) use ($materials): array {
+                $materialId = $line['raw_material_id'] ?? null;
+                $material = is_numeric($materialId) ? $materials->get($materialId) : null;
+
+                return [
+                    'material' => $material ? ['id' => $material->id, 'text' => $material->name.' ('.$material->material_code.')'] : null,
+                    'unit_id' => $line['unit_id'] ?? null,
+                    'required_quantity' => $line['required_quantity'] ?? '',
+                    'wastage_percent' => $line['wastage_percent'] ?? 0,
+                ];
+            })->values(),
+            'estimateWarehouses' => Warehouse::query()->where('is_active', true)
+                ->when(current_branch_id(), fn (Builder $query, int $branchId) => $query->where('branch_id', $branchId))
+                ->orderBy('name')->get(['id', 'name', 'code']),
             'procurementModes' => self::PROCUREMENT_MODES,
-            'action' => route('inventory.parts.store'),
-            'method' => 'POST',
-            'title' => 'Add Part',
         ]);
     }
 
@@ -177,6 +205,7 @@ class PartController extends Controller
 
         return view('backend.modules.part.modal', [
             'part' => $part,
+            'colors' => ProductAttribute::options()->get('color', collect()),
             'procurementModes' => self::PROCUREMENT_MODES,
             'action' => route('inventory.parts.update', $part),
             'method' => 'PUT',
@@ -184,9 +213,17 @@ class PartController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request): JsonResponse|RedirectResponse
     {
         $data = $this->validated($request);
+        $recipe = null;
+        if ($request->boolean('create_initial_recipe')) {
+            abort_unless($request->user()?->canDo('production.part-boms.store', 'add'), 403);
+            if ($data['procurement_mode'] === 'BUY' || ! $data['is_active']) {
+                throw ValidationException::withMessages(['recipe' => 'Initial Recipe requires an active Make or Both part.']);
+            }
+            $recipe = $this->validatedInitialRecipe($request);
+        }
         $newImage = null;
 
         if ($request->hasFile('image')) {
@@ -195,17 +232,90 @@ class PartController extends Controller
         }
 
         try {
-            $part = Part::create($data);
+            [$part, $bom] = DB::transaction(function () use ($data, $recipe, $request): array {
+                $part = Part::create($data);
+                $bom = $recipe === null ? null : app(PartBomService::class)->createDraft([
+                    'part_id' => $part->id,
+                    'version' => 'V1',
+                    'output_quantity' => $recipe['output_quantity'],
+                    'effective_from' => null,
+                    'effective_to' => null,
+                    'labour_unit_rate' => $recipe['labour_unit_rate'] ?? null,
+                    'electricity_unit_rate' => $recipe['electricity_unit_rate'] ?? null,
+                ], $recipe['lines'], $request->user()?->id);
+
+                return [$part, $bom];
+            });
         } catch (Throwable $exception) {
             $this->deleteManagedImage($newImage);
             throw $exception;
         }
 
+        $message = $bom ? 'Part and Draft Recipe V1 created.' : 'Part created successfully.';
+        $recipeUrl = $bom && $request->user()?->canDo('production.part-boms.show', 'view')
+            ? route('production.part-boms.show', $bom)
+            : null;
+        if ($request->input('form_context') === 'page' && ! $request->expectsJson()) {
+            return redirect()->route('inventory.parts.index')->with('success', $message)->with('recipe_url', $recipeUrl);
+        }
+
         return response()->json([
             'success' => true,
-            'msg' => 'Part created successfully.',
+            'msg' => $message,
             'id' => $part->id,
+            'recipe_url' => $recipeUrl,
         ], 201);
+    }
+
+    public function recipeMaterials(Request $request): JsonResponse
+    {
+        abort_unless($request->user()?->canDo('production.part-boms.store', 'add'), 403);
+        $search = trim((string) $request->query('q', ''));
+        $materials = RawMaterial::query()->where('is_active', true)
+            ->when($search !== '', fn ($query) => $query->where(function (Builder $query) use ($search): void {
+                $query->whereLike('name', '%'.$search.'%')->orWhereLike('material_code', '%'.$search.'%');
+            }))
+            ->orderBy('name')->limit(20)->get(['id', 'name', 'material_code']);
+
+        return response()->json(['results' => $materials->map(fn (RawMaterial $material): array => [
+            'id' => $material->id,
+            'text' => $material->name.' ('.$material->material_code.')',
+        ])]);
+    }
+
+    public function recipeMaterialUnits(Request $request, RawMaterial $rawMaterial, PartBomService $recipes): JsonResponse
+    {
+        abort_unless($request->user()?->canDo('production.part-boms.store', 'add'), 403);
+
+        return response()->json($recipes->materialUnits($rawMaterial));
+    }
+
+    public function recipeEstimate(Request $request, PartBomService $recipes): JsonResponse
+    {
+        abort_unless($request->user()?->canDo('production.part-boms.store', 'add'), 403);
+        $warehouse = $request->validate([
+            'warehouse_id' => ['required', 'integer'],
+        ]);
+        $warehouseId = Warehouse::query()->whereKey($warehouse['warehouse_id'])->where('is_active', true)
+            ->when(current_branch_id(), fn (Builder $query, int $branchId) => $query->where('branch_id', $branchId))
+            ->firstOrFail()->id;
+        $recipe = $this->validatedInitialRecipe($request);
+
+        return response()->json($recipes->estimateRecipeCost($recipe, $warehouseId) ?? ['material_unit_cost' => null]);
+    }
+
+    private function validatedInitialRecipe(Request $request): array
+    {
+        return $request->validate([
+            'output_quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,6'],
+            'labour_unit_rate' => ['nullable', 'numeric', 'min:0', 'decimal:0,6', 'max:99999999999999'],
+            'electricity_unit_rate' => ['nullable', 'numeric', 'min:0', 'decimal:0,6', 'max:99999999999999'],
+            'lines' => ['required', 'array', 'min:1'],
+            'lines.*.raw_material_id' => ['required', 'integer', 'distinct'],
+            'lines.*.unit_id' => ['required', 'integer'],
+            'lines.*.required_quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,6'],
+            'lines.*.wastage_percent' => ['nullable', 'numeric', 'between:0,100'],
+        ]);
     }
 
     public function update(Request $request, Part $part): JsonResponse
@@ -327,6 +437,7 @@ class PartController extends Controller
                 Rule::unique('parts', 'barcode')->ignore($part?->id),
             ],
             'name' => ['required', 'string', 'max:200'],
+            'color_id' => ['sometimes', 'nullable', 'integer', Rule::exists('product_attributes', 'id')->where('kind', 'color')],
             'part_category_id' => [
                 'required',
                 'integer',

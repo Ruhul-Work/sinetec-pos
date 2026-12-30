@@ -12,14 +12,10 @@
     </div>
   </div>
 
-  @if (session('success'))
-    <div class="alert alert-success">{{ session('success') }}</div>
-  @endif
-
   <div class="card basic-data-table">
     <div class="card-header d-flex align-items-center justify-content-between gap-3 flex-wrap">
       <div>
-        <h5 class="card-title mb-0">Assembly Batch List</h5>
+        <h5 class="card-title mb-0">Final Assembly Entries</h5>
         <p class="text-muted text-sm mb-0">Draft has no stock effect. Completion permanently posts component OUT and Finished Product IN.</p>
       </div>
       <div class="product-assembly-toolbar d-flex align-items-center gap-2 flex-wrap">
@@ -36,7 +32,7 @@
         @perm('production.product-assemblies.create', 'add')
           <a href="{{ route('production.product-assemblies.create') }}" class="btn btn-primary btn-sm px-16 py-8 radius-8 app-action-button app-primary-action">
             <iconify-icon icon="mdi:package-variant-closed-check"></iconify-icon>
-            <span>New Assembly Batch</span>
+            <span>New Production Entry</span>
           </a>
         @endperm
       </div>
@@ -46,11 +42,11 @@
         <table class="table bordered-table table-scroll mb-0 AjaxDataTable" id="productAssembliesTable" style="width:100%">
           <thead><tr>
             <th>S.L</th>
-            <th>Batch No.</th>
+            <th>Production Ref.</th>
             <th>Date</th>
             <th>Finished Product</th>
             <th>Warehouse Flow</th>
-            <th class="text-end">Planned</th>
+            <th class="text-end">Recipe Qty</th>
             <th class="text-end">Good</th>
             <th>QC</th>
             <th>Status</th>

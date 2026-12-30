@@ -75,9 +75,9 @@
   <div class="card">
     <div class="card-header d-flex align-items-center justify-content-between gap-3 flex-wrap">
       <div class="d-flex align-items-center gap-2">
-        <h5 class="card-title mb-0">Completed Assembly Batches</h5>
+        <h5 class="card-title mb-0">Posted Assembly Entries</h5>
         <x-backend.field-note label="Finding a cost sheet">
-          Search by batch number, finished product name or SKU.
+          Search by production reference, finished product name or SKU.
         </x-backend.field-note>
       </div>
       <div class="search-set">
@@ -89,7 +89,7 @@
         <thead>
           <tr>
             <th data-orderable="false">S.L.</th>
-            <th data-orderable="false">Batch No.</th>
+            <th data-orderable="false">Production Ref.</th>
             <th data-orderable="false">Finished Product</th>
             <th data-orderable="false">Location</th>
             <th data-orderable="false">Assembly Date</th>

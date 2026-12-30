@@ -36,7 +36,7 @@
     </div>
   @endif
 
-  <form method="POST" action="{{ $action }}" id="productBomForm">
+  <form method="POST" action="{{ $action }}" id="productBomForm" class="product-bom-form">
     @csrf
     @if ($editing)
       @method('PUT')
@@ -61,7 +61,7 @@
             <select
               name="finished_product_id"
               id="bomFinishedProduct"
-              class="form-control form-control-sm js-s2-ajax"
+              class="form-select form-select-sm js-s2-ajax"
               data-url="{{ route('production.product-boms.finished-products.select2') }}"
               data-init-id="{{ old('finished_product_id', $productBom->finished_product_id) }}"
               data-init-text="{{ $productBom->finishedProduct
@@ -261,7 +261,7 @@
         <td>
           <div class="bom-line-control">
             <select name="lines[${index}][component_id]"
-              class="form-control form-control-sm product-bom-component-select"
+              class="form-select form-select-sm product-bom-component-select"
               placeholder="Select component" required></select>
             <small class="text-muted product-bom-base-unit d-block mt-1"></small>
           </div>

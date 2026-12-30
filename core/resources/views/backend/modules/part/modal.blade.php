@@ -23,7 +23,7 @@
         <div class="invalid-feedback d-block barcode-error" style="display:none"></div>
       </div>
 
-      <div class="col-12 mb-16">
+      <div class="col-md-6 mb-16">
         <label class="form-label text-sm mb-8">Name <span class="text-danger">*</span></label>
         <input type="text" name="name" class="form-control radius-8" required maxlength="200"
                value="{{ $part->name ?? '' }}" placeholder="Part name">
@@ -79,18 +79,29 @@
       </div>
 
       <div class="col-md-6 mb-16">
-        <label class="form-label text-sm mb-8">Specification</label>
-        <textarea name="specification" class="form-control radius-8" rows="3" placeholder="Size, voltage, rating or other specification">{{ $part->specification ?? '' }}</textarea>
+        <label for="partColor" class="form-label text-sm mb-8">Color</label>
+        <select id="partColor" name="color_id" class="form-select form-select-sm js-s2" placeholder="Select Color">
+          <option value=""></option>
+          @foreach ($colors as $color)
+            <option value="{{ $color->id }}" @selected($part?->color_id == $color->id)>{{ $color->name }}</option>
+          @endforeach
+        </select>
+        <div class="invalid-feedback d-block color_id-error" style="display:none"></div>
+      </div>
+
+      <div class="col-md-6 mb-16">
+        <label for="partSpecification" class="form-label text-sm mb-8">Specification</label>
+        <textarea id="partSpecification" name="specification" class="form-control radius-8" rows="3" placeholder="Size, voltage, rating or other specification">{{ $part->specification ?? '' }}</textarea>
         <div class="invalid-feedback d-block specification-error" style="display:none"></div>
       </div>
 
       <div class="col-md-6 mb-16">
-        <label class="form-label text-sm mb-8">Description</label>
-        <textarea name="description" class="form-control radius-8" rows="3" placeholder="Optional notes">{{ $part->description ?? '' }}</textarea>
+        <label for="partDescription" class="form-label text-sm mb-8">Description</label>
+        <textarea id="partDescription" name="description" class="form-control radius-8" rows="3" placeholder="Optional notes">{{ $part->description ?? '' }}</textarea>
         <div class="invalid-feedback d-block description-error" style="display:none"></div>
       </div>
 
-      <div class="col-12 mb-16">
+      <div class="col-md-6 mb-16">
         <label class="form-label text-sm mb-8" for="partImage">Image</label>
         <input type="file"
                id="partImage"
@@ -105,7 +116,7 @@
         <div class="invalid-feedback d-block image-error" style="display:none"></div>
       </div>
 
-      <div class="col-12 mb-8">
+      <div class="col-md-6 mb-16 d-flex flex-column justify-content-center">
         <div class="form-switch switch-success d-flex align-items-center gap-3">
           <input type="hidden" name="is_active" value="0">
           <input class="form-check-input" type="checkbox" name="is_active" value="1" id="partActive"
@@ -118,7 +129,7 @@
 
     <div class="d-flex align-items-center justify-content-center gap-3 mt-12">
       <button type="button" class="btn border border-danger-600 text-danger-600 px-40 py-11 radius-8" data-bs-dismiss="modal">Cancel</button>
-      <button type="submit" class="btn btn-primary px-48 py-12 radius-8">Save</button>
+      <button type="submit" class="btn btn-primary px-48 py-12 radius-8" data-part-save>Save</button>
     </div>
   </form>
 </div>

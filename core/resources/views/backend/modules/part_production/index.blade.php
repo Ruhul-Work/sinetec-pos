@@ -22,18 +22,11 @@
     </ul>
   </div>
 
-  @if (session('success'))
-    <div class="alert alert-success d-flex align-items-center gap-2">
-      <iconify-icon icon="mdi:check-circle-outline" class="text-xl"></iconify-icon>
-      {{ session('success') }}
-    </div>
-  @endif
-
   <div class="card basic-data-table">
     <div class="card-header d-flex align-items-center justify-content-between gap-3 flex-wrap">
       <div>
-        <h5 class="card-title mb-0">Production Batch List</h5>
-        <p class="text-muted text-sm mb-0">Draft batches have no stock effect; completion permanently posts consumption and output.</p>
+        <h5 class="card-title mb-0">Production Entries</h5>
+        <p class="text-muted text-sm mb-0">Posting an entry records material consumption and adds good output to stock.</p>
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap part-production-index-actions">
@@ -52,7 +45,7 @@
         @perm('production.part-productions.create', 'add')
           <a href="{{ route('production.part-productions.create') }}" class="btn btn-primary btn-sm px-16 py-8 radius-8 app-action-button app-primary-action">
             <iconify-icon icon="mdi:factory"></iconify-icon>
-            <span>New Production Batch</span>
+            <span>New Production Entry</span>
           </a>
         @endperm
       </div>
@@ -64,11 +57,11 @@
           <thead>
             <tr>
               <th style="width: 60px">S.L</th>
-              <th>Batch No.</th>
+              <th>Production Ref.</th>
               <th>Production Date</th>
               <th>Output Part</th>
               <th>Warehouse Flow</th>
-              <th class="text-end">Planned Qty</th>
+              <th class="text-end">Recipe Qty</th>
               <th class="text-end">Good Qty</th>
               <th>QC</th>
               <th class="text-end">Cost Snapshot</th>
@@ -128,7 +121,7 @@
       Swal.fire({
         icon: 'warning',
         title: 'Delete this production Draft?',
-        text: 'Only Draft batches can be deleted.',
+        text: 'Only draft entries can be deleted.',
         showCancelButton: true,
         confirmButtonText: 'Delete Draft',
         confirmButtonColor: '#dc3545',

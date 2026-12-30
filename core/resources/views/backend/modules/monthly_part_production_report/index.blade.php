@@ -10,11 +10,10 @@
             <div class="d-flex align-items-center gap-2">
                 <h6 class="fw-semibold mb-0">Monthly Part Production Report</h6>
                 <x-backend.page-note title="Report scope" label="View report rules" align="start">
-                    The report includes completed Part Production batches inside the selected reporting period.
-                    Material cost and direct category cost are report-only batch estimates.
+                    The report includes posted Part Production entries in the selected reporting period.
                 </x-backend.page-note>
             </div>
-            <p class="text-muted m-0">Completed internal part production by batch, QC and cost.</p>
+            <p class="text-muted m-0">Review part production by entry, QC and cost.</p>
         </div>
         <ul class="d-flex align-items-center gap-2 mb-0">
             <li class="fw-medium"><a href="{{ route('backend.dashboard') }}" class="d-flex align-items-center gap-1 hover-text-primary"><iconify-icon icon="solar:home-smile-angle-outline" class="icon text-lg"></iconify-icon>Dashboard</a></li>
@@ -82,7 +81,7 @@
             ['label' => 'Planned Quantity', 'value' => $report['planned'], 'icon' => 'mdi:clipboard-text-outline', 'variant' => 'opening', 'value_class' => 'text-primary-main', 'precision' => 3],
             ['label' => 'Good Quantity', 'value' => $report['good'], 'icon' => 'mdi:check-circle-outline', 'variant' => 'debit', 'value_class' => 'text-success-main', 'precision' => 3],
             ['label' => 'Reject Quantity', 'value' => $report['reject'], 'icon' => 'mdi:close-circle-outline', 'variant' => 'credit', 'value_class' => 'text-danger-main', 'precision' => 3],
-            ['label' => 'Total Batch Cost', 'value' => $report['total_cost'], 'icon' => 'mdi:cash-register', 'variant' => 'closing', 'value_class' => 'text-primary-main', 'precision' => 2],
+            ['label' => 'Total Production Cost', 'value' => $report['total_cost'], 'icon' => 'mdi:cash-register', 'variant' => 'closing', 'value_class' => 'text-primary-main', 'precision' => 2],
         ];
     @endphp
     <div class="row g-2 mb-24">
@@ -103,7 +102,7 @@
 
     <div class="card">
         <div class="card-header d-flex align-items-center justify-content-between gap-3 flex-wrap">
-            <h5 class="card-title mb-0">Completed Production Batches</h5>
+            <h5 class="card-title mb-0">Posted Production Entries</h5>
             <div class="actions-bar d-flex align-items-center gap-2">
                 <div class="search-set me-2"><div id="tableSearch" class="search-input"></div></div>
                 <ul class="table-top-head list-unstyled d-flex align-items-center gap-2 mb-0">@include('backend.include.buttons')</ul>
@@ -114,7 +113,7 @@
                 <thead>
                     <tr>
                         <th style="width:65px">S.L</th>
-                        <th>Batch</th>
+                        <th>Production Ref.</th>
                         <th>Part</th>
                         <th>Location</th>
                         <th class="text-end">Planned</th>

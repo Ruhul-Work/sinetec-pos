@@ -62,7 +62,8 @@
     </div>
 
     <div class="card-body">
-      <table class="table bordered-table table-scroll mb-0 AjaxDataTable" id="finishedProductsTable" style="width:100%">
+      <table class="table bordered-table table-scroll mb-0 AjaxDataTable" id="finishedProductsTable"
+        data-native-table-scroll style="width:100%">
         <thead>
           <tr>
             <th style="width:60px">S.L</th>

@@ -102,7 +102,9 @@
   $('.po-domain-tab').on('click', function() { catalogDomain = $(this).data('domain'); $('.po-domain-tab').removeClass('active'); $(this).addClass('active'); renderCategories(); $('#receiptCatalogSearch').val(''); loadCatalog(); });
   $('#receiptCatalogCategory').on('change', loadCatalog); $('#receiptCatalogSearch').on('input', function() { clearTimeout(searchTimer); searchTimer = setTimeout(loadCatalog, 260); }); $('#receiptCatalogMore').on('click', function() { catalogPage++; loadDirectCatalog(true); });
   $(document).on('click', '#receiptCatalog .po-catalog-card, #receiptCatalog .po-card-add', function(event) { event.preventDefault(); event.stopPropagation(); const item = catalogItems.get($(this).closest('.po-catalog-card').data('key')); if (item) addItem(item); });
-  $(document).on('click', '.js-receipt-quantity-step', function() { const $input = $(this).siblings('.js-receipt-quantity'), step = Number($input.attr('step') || 1), current = Number($input.val() || 0), decimals = (String(step).split('.')[1] || '').length; $input.val(Math.max(step, current + Number($(this).data('direction')) * step).toFixed(decimals)).trigger('input'); });
+  $(document).on('click', '.js-receipt-quantity-step', function() {
+    QuantityInput.adjust($(this).siblings('.js-receipt-quantity')[0], Number(this.dataset.direction));
+  });
   $(document).on('click', '.btn-remove-receipt-line', function() { $(this).closest('.js-receipt-line').remove(); recalc(); }); $(document).on('input change', '.js-receipt-quantity,.js-receipt-rate,#receiptDiscountType,#receiptDiscountValue,#receiptTax', recalc);
   $('#clearReceiptItems').on('click', function() { if (!$('#receiptLines .js-receipt-line').length) return; if (window.Swal) Swal.fire({icon: 'question', title: 'Clear received items?', showCancelButton: true, confirmButtonText: 'Yes, clear', confirmButtonColor: '#dc3545'}).then(result => { if (result.isConfirmed) clearLines(); }); else if (confirm('Clear all received items?')) clearLines(); });
 })(jQuery);

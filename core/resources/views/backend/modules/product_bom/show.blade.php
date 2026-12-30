@@ -117,13 +117,6 @@
     </div>
   </div>
 
-  @if (session('success'))
-    <div class="alert alert-success d-flex align-items-center gap-2">
-      <iconify-icon icon="mdi:check-circle-outline" class="text-xl"></iconify-icon>
-      {{ session('success') }}
-    </div>
-  @endif
-
   <div class="card mb-24">
     <div class="card-header">
       <h5 class="card-title mb-0">Recipe Details</h5>

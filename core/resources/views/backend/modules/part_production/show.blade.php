@@ -65,7 +65,7 @@
             method="POST"
             action="{{ route('production.part-productions.complete', $batch) }}"
             class="d-flex js-swal-confirm"
-            data-confirm-title="Complete this production batch?"
+            data-confirm-title="Post this production entry?"
             data-confirm-text="Raw Material stock will be deducted and good Part stock will be received.
               Recorded cost values are report-only and no Finance journal will be created. This action cannot be edited afterward."
             data-confirm-button="Yes, complete production"
@@ -75,7 +75,7 @@
             @method('PATCH')
             <button type="submit" class="btn btn-primary btn-sm px-14 py-8 radius-8 app-action-button app-primary-action">
               <iconify-icon icon="mdi:factory"></iconify-icon>
-              <span>Complete Production</span>
+              <span>Post Production</span>
             </button>
           </form>
         @endperm
@@ -84,23 +84,9 @@
     </div>
   </div>
 
-  @if (session('success'))
-    <div class="alert alert-success d-flex align-items-center gap-2">
-      <iconify-icon icon="mdi:check-circle-outline" class="text-xl"></iconify-icon>
-      {{ session('success') }}
-    </div>
-  @endif
-
-  @if (session('error'))
-    <div class="alert alert-danger d-flex align-items-center gap-2">
-      <iconify-icon icon="mdi:alert-circle-outline" class="text-xl"></iconify-icon>
-      {{ session('error') }}
-    </div>
-  @endif
-
   <div class="card mb-24">
     <div class="card-header">
-      <h5 class="card-title mb-0">Batch Information</h5>
+      <h5 class="card-title mb-0">Production Information</h5>
     </div>
     <div class="card-body">
       <div class="row g-3 text-sm">
@@ -150,7 +136,7 @@
     <div class="col-md-4">
       <div class="card h-100 border-0 bg-primary-focus">
         <div class="card-body py-16">
-          <span class="text-muted d-block text-sm">Planned Output</span>
+          <span class="text-muted d-block text-sm">Recipe Quantity</span>
           <strong class="text-xl">
             {{ rtrim(rtrim(number_format((float) $batch->planned_quantity, 6, '.', ''), '0'), '.') }}
             {{ $batch->bom?->part?->baseUnit?->code }}
@@ -266,7 +252,7 @@
                 @forelse ($batch->expenses as $expense)
                   <tr>
                     <td>{{ $expense->category_name ?? $expense->category?->name }}</td>
-                    <td>{{ $expense->allocation_basis === 'PER_UNIT' ? 'Per Part' : 'Batch Total' }}</td>
+                    <td>{{ $expense->allocation_basis === 'PER_UNIT' ? 'Per Part' : 'Entry Total' }}</td>
                     <td class="text-end">
                       {{ $expense->unit_rate !== null ? rtrim(rtrim($expense->unit_rate, '0'), '.') : '—' }}
                     </td>
@@ -322,7 +308,7 @@
             </div>
           @endif
           <div class="d-flex justify-content-between gap-3 py-3">
-            <span class="fw-semibold">Estimated Total Batch Cost</span>
+            <span class="fw-semibold">Estimated Total Production Cost</span>
             <strong class="text-primary-600 text-lg">{{ number_format($totalCost, 2) }}</strong>
           </div>
 

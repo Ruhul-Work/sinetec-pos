@@ -78,7 +78,7 @@
                             <label class="form-label mb-0">Output Quantity <span class="text-danger">*</span></label>
                             <x-backend.field-note label="Output quantity information">
                                 This recipe quantity is the expected good output. Material lines are calculated for this
-                                output quantity; future Production Batches can scale it.
+                                output quantity; Production Entries can scale it.
                             </x-backend.field-note>
                         </div>
                         <input type="number" name="output_quantity" class="form-control form-control-sm text-end"
@@ -94,6 +94,16 @@
                         <label class="form-label">Effective To</label>
                         <input type="date" name="effective_to" class="form-control form-control-sm"
                             value="{{ old('effective_to', $partBom->effective_to?->format('Y-m-d')) }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="recipeLabourRate">Labour per Output Unit</label>
+                        <input id="recipeLabourRate" type="number" name="labour_unit_rate" class="form-control form-control-sm"
+                            min="0" step="0.000001" value="{{ old('labour_unit_rate', $partBom->labour_unit_rate) }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="recipeElectricityRate">Electricity per Output Unit</label>
+                        <input id="recipeElectricityRate" type="number" name="electricity_unit_rate" class="form-control form-control-sm"
+                            min="0" step="0.000001" value="{{ old('electricity_unit_rate', $partBom->electricity_unit_rate) }}">
                     </div>
                 </div>
             </div>

@@ -547,16 +547,8 @@
         recalculate();
       });
       $(document).on('click', '.js-wholesale-quantity-step', function() {
-        const $line = $(this).closest('.wholesale-line');
-        const $quantity = $line.find('.js-wholesale-quantity');
-        const precision = Math.max(
-          0,
-          Math.min(6, Number($line.find('.js-wholesale-unit').attr('data-selected-precision') || 0)),
-        );
-        const step = precision === 0 ? 1 : Number(`0.${'0'.repeat(precision - 1)}1`);
-        const direction = Number($(this).data('direction'));
-        const nextValue = Math.max(step, Number($quantity.val() || 0) + direction * step);
-        $quantity.val(nextValue.toFixed(precision)).trigger('input');
+        const quantity = $(this).closest('.wholesale-line').find('.js-wholesale-quantity')[0];
+        QuantityInput.adjust(quantity, Number(this.dataset.direction));
       });
       $(document).on('input', '.js-wholesale-quantity, .js-wholesale-price', recalculate);
       $(document).on('input change', '.js-wholesale-payment-amount, .js-wholesale-payment-type', recalculatePayments);

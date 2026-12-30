@@ -197,7 +197,11 @@ Route::middleware(['web', 'auth', 'perm', 'branchscope'])->group(function () {
         Route::prefix('parts')->name('parts.')->controller(PartController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('list', 'listAjax')->name('list.ajax');
-            Route::get('create-modal', 'createModal')->name('createModal');
+            Route::post('recipe-estimate', 'recipeEstimate')->name('recipe-estimate');
+            Route::get('create', 'create')->name('create');
+            Route::get('recipe-materials', 'recipeMaterials')->name('recipe-materials');
+            Route::get('recipe-materials/{rawMaterial}/units', 'recipeMaterialUnits')
+                ->whereNumber('rawMaterial')->name('recipe-material-units');
             Route::post('/', 'store')->name('store');
             Route::get('select2', 'select2')->name('select2');
             Route::get('{part}/edit-modal', 'editModal')->whereNumber('part')->name('editModal');
